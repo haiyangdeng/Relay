@@ -591,7 +591,7 @@ describe('Current-profile TUN toggle', () => {
     const missing = render({ status: { ...status(), helper: 'missing' } })
     expect(missing).toContain('未授权')
     expect(missing).toContain('安装与授权说明')
-    expect(missing).toContain('RelayTun-CoreManaged-v2-local-geodata-v1.pkg')
+    expect(missing).toContain('Installer.pkg')
     expect(missing).toContain('刷新授权状态')
     expect(render({ status: status(active) })).toContain('已开启')
   })

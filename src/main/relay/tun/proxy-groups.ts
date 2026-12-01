@@ -1,7 +1,7 @@
 import type { Readable, Writable } from 'node:stream'
-import type { TunSessionBinding } from './service'
 import type { LocalProxyGroup } from '../../../shared/relay/local-proxy'
 import { restoreSavedSelectors } from '../core/startup-node'
+import type { TunSessionBinding } from './service'
 
 export type ProxyGroupAction =
   | { action: 'groups' }
@@ -119,8 +119,42 @@ export function createProxyGroupChannel(
       }
     | undefined
   const unavailable = (): Error => new Error('TUN 核心的代理组读取或选取未确认，请刷新。')
+  // The renderer may ask for groups immediately after TUN reports started,
+  // before the native lane's hello frame arrives. Wait briefly for the
+  // handshake instead of failing the first read.
+  let readyWaiters: { resolve(): void; reject(reason: Error): void }[] = []
+  const settleReady = (error?: Error): void => {
+    const waiters = readyWaiters
+    readyWaiters = []
+    for (const waiter of waiters) {
+      if (error) waiter.reject(error)
+      else waiter.resolve()
+    }
+  }
+  const whenReady = (): Promise<void> => {
+    if (ready) return Promise.resolve()
+    if (closed) return Promise.reject(unavailable())
+    return new Promise<void>((resolve, reject) => {
+      const waiter = {
+        resolve: () => {
+          clearTimeout(timer)
+          resolve()
+        },
+        reject: (reason: Error) => {
+          clearTimeout(timer)
+          reject(reason)
+        }
+      }
+      const timer = setTimeout(() => {
+        readyWaiters = readyWaiters.filter((item) => item !== waiter)
+        reject(unavailable())
+      }, 5000)
+      readyWaiters.push(waiter)
+    })
+  }
   const fail = (): void => {
     closed = true
+    settleReady(unavailable())
     if (pending) {
       clearTimeout(pending.timer)
       pending.reject(unavailable())
@@ -145,6 +179,7 @@ export function createProxyGroupChannel(
       )
         throw unavailable()
       ready = true
+      settleReady()
       return
     }
     const job = pending
@@ -184,7 +219,7 @@ export function createProxyGroupChannel(
   return (request) => {
     if (closed || queued >= 16) return Promise.reject(unavailable())
     ++queued
-    const result = tail.then(
+    const result = tail.then(whenReady).then(
       () =>
         new Promise<ProxyTable>((resolve, reject) => {
           if (!ready || closed) return reject(unavailable())

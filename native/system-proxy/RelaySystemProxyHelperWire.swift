@@ -8,7 +8,7 @@ import Darwin
 struct RelaySystemProxyHelperRequest: Codable {
     static let maximumBytes = 2 * 1024 * 1024
     static let connectionWindow: TimeInterval = 60
-    static let writeWindow: TimeInterval = 8
+    static let writeWindow: TimeInterval = 20
     enum Operation: String, Codable { case status, change }
     enum Receiver { case localClient, daemon }
     let version: Int
@@ -76,8 +76,9 @@ final class RelaySystemProxyHelperLifetime {
     private var lastActivity: TimeInterval
     private var stopping = false
     private let now: () -> TimeInterval
-    init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
-        self.now = now; lastActivity = now()
+    private let idleTimeout: TimeInterval
+    init(idleTimeout: TimeInterval = 300, now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.idleTimeout = idleTimeout; self.now = now; lastActivity = now()
     }
     func acquire() -> Bool {
         lock.lock(); defer { lock.unlock() }
@@ -91,7 +92,7 @@ final class RelaySystemProxyHelperLifetime {
     }
     func beginIdleShutdown() -> Bool {
         lock.lock(); defer { lock.unlock() }
-        guard !stopping, leases == 0, now() - lastActivity >= 15 else { return false }
+        guard !stopping, leases == 0, now() - lastActivity >= idleTimeout else { return false }
         stopping = true; return true
     }
 }
@@ -269,10 +270,14 @@ enum RelaySystemProxyHelperClient {
         }
         condition.lock()
         // A submitted write can finish commit/readback after its admission deadline.
+        // Use monotonic systemUptime in short slices so wall-clock adjustments or
+        // brief sleep cannot prematurely fail an in-flight write.
         let grace: TimeInterval = request.operation == .change ? 4 : 0
-        let timeout = Date().addingTimeInterval(request.deadline + grace - ProcessInfo.processInfo.systemUptime)
+        let deadlineUptime = request.deadline + grace
         while outcome == nil {
-            if !condition.wait(until: timeout) { break }
+            let remaining = deadlineUptime - ProcessInfo.processInfo.systemUptime
+            if remaining <= 0 { break }
+            _ = condition.wait(until: Date().addingTimeInterval(min(remaining, 0.5)))
         }
         let value = outcome
         condition.unlock()

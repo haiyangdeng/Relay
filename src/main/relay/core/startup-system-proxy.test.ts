@@ -148,8 +148,35 @@ describe('Startup system proxy', () => {
       expect(await reopened.selectors('another')).toEqual(
         new Map([['x'.repeat(512), 'y'.repeat(512)]])
       )
+      // Selecting more than 81 distinct groups prunes oldest entries instead of overflowing the cap.
+      for (let i = 0; i < 90; i++) await reopened.select('overflow', `Group-${i}`, `Node-${i}`)
+      const kept = await reopened.selectors('overflow')
+      expect(kept.size).toBe(81)
+      expect(kept.has('Group-0')).toBe(false)
+      expect(kept.get('Group-89')).toBe('Node-89')
     } finally {
       await rm(home, { recursive: true, force: true })
     }
+  })
+  it('recovers Relay-owned stale active PAC / mismatched port records at startup', async () => {
+    const { adapters, report } = fixture()
+    report.status = 'active'
+    report.recordID = 'relay-owned-stale'
+    report.canApply = true
+    report.currentLoopbackProxyPorts = [17777]
+    report.services[0].http = true
+    adapters.inspect.mockResolvedValueOnce(structuredClone(report))
+    adapters.prepare.mockResolvedValueOnce({
+      evidenceId: 'reapply-ev',
+      action: 'apply',
+      report: { ...report, status: 'active', canApply: true }
+    })
+    await applyStartupSystemProxy(adapters, () => {})
+    expect(adapters.prepare).toHaveBeenCalledWith({
+      ...defaultSystemProxyDraft(),
+      serviceIDs: ['A'],
+      port: 18191
+    })
+    expect(adapters.execute).toHaveBeenCalledWith({ evidenceId: 'reapply-ev' })
   })
 })

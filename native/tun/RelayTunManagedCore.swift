@@ -121,16 +121,17 @@ final class RelayTunManagedCore {
             try driver.launch { owned in self.child = owned }
             guard child != nil else { throw Failure.uncertain }
             stage = "managed.readiness"
-            let deadline = DispatchTime.now().uptimeNanoseconds + 5_000_000_000
+            let deadline = DispatchTime.now().uptimeNanoseconds + 20_000_000_000
             while true {
-                do { try inspect(); return }
+                do { try inspectStartupReadiness(); break }
                 catch let error as RelayTunCoreReadiness.Failure {
                     guard error.allowsStartupRetry else { throw error }
                     guard authorized(), let child, case .running = try child.observe(),
                           DispatchTime.now().uptimeNanoseconds < deadline else { throw error }
-                    usleep(10000)
+                    usleep(20000)
                 }
             }
+            try driver.verify()
         } catch {
             if stage == "managed.readiness", let failure = error as? RelayTunCoreReadiness.Failure,
                case .field(.enable) = failure, let diagnostic = child?.startupDiagnostic?() {
@@ -140,6 +141,15 @@ final class RelayTunManagedCore {
             } else { startFailureCode = stage }
             throw error
         }
+    }
+    private func inspectStartupReadiness() throws {
+        guard !stopped, !disposed, authorized(), let child else { throw Failure.state }
+        guard case .running = try child.observe() else { throw Failure.uncertain }
+        let version = try child.read("version"), configs = try child.read("configs")
+        try RelayTunCoreReadiness.validateManaged(configuration: configuration, version: version, configs: configs, resources: resourcesEnabled, execution: executionCore)
+        guard authorized(), case .running = try child.observe() else { throw Failure.uncertain }
+        guard try driver.interfacePresent() else { throw RelayTunCoreReadiness.Failure.interfaceNotReady }
+        guard try driver.baseline().protectionSHA256 == baseline.protectionSHA256 else { throw Failure.uncertain }
     }
     func inspect() throws {
         guard !stopped, !disposed, authorized(), let child else { throw Failure.state }
@@ -515,7 +525,7 @@ final class RelayTunManagedCore {
                         func rulesReader() throws -> RelayTunCoreReadiness.Live {
                             guard let reader = resources.readiness else { throw Failure.state }; return reader
                         }
-                        register(.init(observe: { try owned.observe() }, stop: { try owned.stop() }, read: { try read($0, nil) },
+                        register(.init(observe: { try owned.observe() }, stop: { try owned.stop(gracefulTimeout: 8000) }, read: { try read($0, nil) },
                             verifyListeners: { ports, deadline in try owned.verifyHTTPListeners(ports, deadline: deadline) },
                             readCapture: { try read($0, $1) },
                             readRules: { access in

@@ -1,9 +1,9 @@
 {
   "version": 1,
   "capability": "runtime-rule-providers-v1",
-  "clientSHA256": "a5ac902047752164c9c73c385e2b5cbdadb047d40f403523fa9a63afdb954f2e",
+  "clientSHA256": "bec2afb42270d06500c4762415801117faa60aa9dc2a85abe8b848eea7c84eb3",
   "cores": {
-    "arm64": "6c211be8a99257e980ed6a69d7eb4c2cae12946eebcd2b7fd4a2e6b7aebfcbbe",
+    "arm64": "a7dcd3ffe59be033ed1b4000a4ae90acdf2ab41450536e02445692ea124195c2",
     "x64": "bd9f2b38256b05b643f6a33273669b4df2c2b32b5a25db0b8db41a0a0199bc3b"
   }
 }

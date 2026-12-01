@@ -7,13 +7,22 @@ import { smartCollectorSizeMiB } from '../../../shared/relay/smart-settings'
 // Fixed Mihomo RawConfig / Clash Party SIMPLE_GENERAL_CONFIG_KEYS fields.
 // Source listener ownership and persistent caches remain separate from the
 // Relay HTTP runtime; these fields are retained for complete/TUN preparation.
+export const DEFAULT_READONLY_NTP: Readonly<Record<string, unknown>> = Object.freeze({
+  enable: true,
+  'write-to-system': false,
+  server: 'time.apple.com',
+  port: 123,
+  interval: 30
+})
+
 export const localProxyInheritedKeys = [
   'mode',
   'log-level',
   'unified-delay',
   'tcp-concurrent',
   'find-process-mode',
-  'geodata-mode'
+  'geodata-mode',
+  'geodata-loader'
 ] as const
 export const localProxySeparateKeys = [
   'port',
@@ -51,6 +60,73 @@ function cidr(value: unknown): boolean {
     Number(prefix) <= (version === 4 ? 32 : 128)
   )
 }
+export function localProxyNtpOption(raw: unknown): Map {
+  if (raw === undefined) return { ...DEFAULT_READONLY_NTP }
+  if (!object(raw)) invalid('ntp')
+  const allowedKeys = new Set([
+    'enable',
+    'write-to-system',
+    'server',
+    'port',
+    'interval',
+    'dialer-proxy'
+  ])
+  for (const key of Object.keys(raw)) if (!allowedKeys.has(key)) invalid(`ntp.${key}`)
+  if (raw['write-to-system'] !== undefined && raw['write-to-system'] !== false)
+    throw new Error('HTTP 运行授权不包含修改系统时钟，请关闭 ntp.write-to-system。')
+  if (raw.enable !== undefined && typeof raw.enable !== 'boolean') invalid('ntp.enable')
+  if (raw.enable === false) return { enable: false }
+  const result: Map = {
+    enable: true,
+    'write-to-system': false,
+    server: 'time.apple.com',
+    port: 123,
+    interval: 30
+  }
+  if (raw.server !== undefined) {
+    if (
+      typeof raw.server !== 'string' ||
+      !raw.server.trim() ||
+      raw.server !== raw.server.trim() ||
+      raw.server.length > 253 ||
+      stripProfileControls(raw.server) !== raw.server
+    )
+      invalid('ntp.server')
+    result.server = raw.server
+  }
+  if (raw.port !== undefined) {
+    if (
+      typeof raw.port !== 'number' ||
+      !Number.isInteger(raw.port) ||
+      raw.port < 1 ||
+      raw.port > 65535
+    )
+      invalid('ntp.port')
+    result.port = raw.port
+  }
+  if (raw.interval !== undefined) {
+    if (
+      typeof raw.interval !== 'number' ||
+      !Number.isInteger(raw.interval) ||
+      raw.interval < 1 ||
+      raw.interval > 1440
+    )
+      invalid('ntp.interval')
+    result.interval = raw.interval
+  }
+  if (raw['dialer-proxy'] !== undefined) {
+    if (
+      typeof raw['dialer-proxy'] !== 'string' ||
+      !raw['dialer-proxy'].trim() ||
+      raw['dialer-proxy'].length > 256 ||
+      stripProfileControls(raw['dialer-proxy']) !== raw['dialer-proxy']
+    )
+      invalid('ntp.dialer-proxy')
+    result['dialer-proxy'] = raw['dialer-proxy']
+  }
+  return result
+}
+
 export function localProxyInheritedOptions(source: Map): Map {
   const result: Map = {}
   for (const key of localProxyInheritedKeys) {
@@ -60,6 +136,9 @@ export function localProxyInheritedOptions(source: Map): Map {
     else if (key === 'log-level') localCoreLogLevel(value)
     else if (key === 'find-process-mode') {
       if (typeof value !== 'string' || !['off', 'strict', 'always'].includes(value)) invalid(key)
+    } else if (key === 'geodata-loader') {
+      if (typeof value !== 'string' || !['standard', 'memconservative'].includes(value))
+        invalid(key)
     } else if (typeof value !== 'boolean') invalid(key)
     result[key] = value
   }
@@ -67,6 +146,7 @@ export function localProxyInheritedOptions(source: Map): Map {
 }
 export function validateLocalProxySourceOptions(source: Map): void {
   localProxyInheritedOptions(source)
+  if (source.ntp !== undefined) localProxyNtpOption(source.ntp)
   for (const key of ['port', 'mixed-port', 'socks-port', 'redir-port', 'tproxy-port']) {
     const value = source[key]
     if (

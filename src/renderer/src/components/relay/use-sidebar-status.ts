@@ -74,7 +74,18 @@ export function useSidebarStatus(profileId?: string) {
     }),
     tunProfile = useRef<{ id: string; observed: boolean }>(undefined),
     tunGroupCount = useRef<{ sessionId: string; count: number }>(undefined),
-    lastTraffic = useRef<Parameters<typeof sidebarRates>[0]>(undefined)
+    lastTraffic = useRef<Parameters<typeof sidebarRates>[0]>(undefined),
+    localMetaCache = useRef<
+      | {
+          key: string
+          dns?: boolean
+          sniff?: boolean
+          groups?: number
+          rules?: number
+          version?: string
+        }
+      | undefined
+    >(undefined)
   refs.current.profileId = profileId
   if (tunProfile.current && profileId === tunProfile.current.id) tunProfile.current.observed = true
   const invoke: SidebarInvoke = (channel, ...args) =>
@@ -160,12 +171,17 @@ export function useSidebarStatus(profileId?: string) {
           : { local, tun })
       }))
       if (local?.owned && local.phase === 'running' && !local.pending && !local.uncertain) {
-        const [runtime, groups, version, info] = await Promise.all([
-          safe<Record<string, unknown>>('getRuntimeConfig'),
-          safe<unknown[]>('mihomoGroups'),
-          safe<{ version: string }>('mihomoVersion'),
-          safe<RuntimeInfoSnapshot>('relayRuntimeInfo')
-        ])
+        const metaKey = `${local.instanceId ?? ''}:${local.configurationRevision ?? ''}`
+        const cachedMeta =
+          localMetaCache.current?.key === metaKey ? localMetaCache.current : undefined
+        const [runtime, groups, version, info] = cachedMeta
+          ? [undefined, undefined, undefined, await safe<RuntimeInfoSnapshot>('relayRuntimeInfo')]
+          : await Promise.all([
+              safe<Record<string, unknown>>('getRuntimeConfig'),
+              safe<unknown[]>('mihomoGroups'),
+              safe<{ version: string }>('mihomoVersion'),
+              safe<RuntimeInfoSnapshot>('relayRuntimeInfo')
+            ])
         const after = await safe<LocalProxyState>('relayLocalProxyState')
         if (!valid()) return
         next.local = after
@@ -185,11 +201,29 @@ export function useSidebarStatus(profileId?: string) {
           info.process.instanceId === local.instanceId &&
           info.process.configurationRevision === local.configurationRevision
         ) {
-          next.dns = enabled(runtime?.dns)
-          next.sniff = enabled(runtime?.sniffer)
-          next.groups = Array.isArray(groups) ? groups.length : undefined
-          next.rules = Array.isArray(runtime?.rules) ? runtime.rules.length : undefined
-          next.version = version?.version
+          if (cachedMeta) {
+            next.dns = cachedMeta.dns
+            next.sniff = cachedMeta.sniff
+            next.groups = cachedMeta.groups
+            next.rules = cachedMeta.rules
+            next.version = cachedMeta.version
+          } else {
+            next.dns = enabled(runtime?.dns)
+            next.sniff = enabled(runtime?.sniffer)
+            next.groups = Array.isArray(groups) ? groups.length : undefined
+            next.rules = Array.isArray(runtime?.rules) ? runtime.rules.length : undefined
+            next.version = version?.version
+            if (next.version !== undefined || next.groups !== undefined) {
+              localMetaCache.current = {
+                key: metaKey,
+                dns: next.dns,
+                sniff: next.sniff,
+                groups: next.groups,
+                rules: next.rules,
+                version: next.version
+              }
+            }
+          }
           next.memory = info.memory
           if (
             info.traffic &&
@@ -207,6 +241,7 @@ export function useSidebarStatus(profileId?: string) {
         } else lastTraffic.current = undefined
       } else {
         lastTraffic.current = undefined
+        localMetaCache.current = undefined
         const session = tun?.session
         if (
           session?.sessionId &&
@@ -270,16 +305,29 @@ export function useSidebarStatus(profileId?: string) {
     const state = refs.current
     state.mounted = true
     void refresh()
-    const timer = setInterval(() => void refresh(), 2000)
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      if (state.operation) return
+      void refresh()
+    }, 2000)
+    const onVisibility = (): void => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        localMetaCache.current = undefined
+        void refresh()
+      }
+    }
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility)
     const remove = window.electron.ipcRenderer.on('relayTunUpdated', () => void refresh())
     // SystemProxyService publishes this main-process notification after native
     // observations/transactions, including actions from the panel and tray.
     // Refresh the cheap cache only; do not restart a pending telemetry request.
     const removeSystem = window.electron.ipcRenderer.on('controledMihomoConfigUpdated', () => {
+      localMetaCache.current = undefined
       ++state.systemGeneration
       void refreshSystem()
     })
     const changed = (): void => {
+      localMetaCache.current = undefined
       ++refs.current.generation
       void refresh()
     }
@@ -289,6 +337,8 @@ export function useSidebarStatus(profileId?: string) {
       ++state.generation
       ++state.systemGeneration
       clearInterval(timer)
+      if (typeof document !== 'undefined')
+        document.removeEventListener('visibilitychange', onVisibility)
       remove()
       removeSystem()
       window.removeEventListener('relay-sidebar-settings-changed', changed)

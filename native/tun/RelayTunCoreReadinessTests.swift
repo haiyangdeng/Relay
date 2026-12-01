@@ -480,7 +480,7 @@ private struct Fixture {
             rejects("replacement directory cannot inherit held source identity") { try live.verifySource() }
             check(peerCalls == 0, "all file and path checks completed without opening Unix socket or launching a core")
         } catch { rows.append(["name": "unexpected fixture failure", "passed": false, "error": String(describing: error), "stage": stage]) }
-        let diagnosticFailures: [Readiness.Failure] = [.invalid, .resource, .response, .deadline, .peer] +
+        let diagnosticFailures: [Readiness.Failure] = [.invalid, .resource, .response, .deadline, .peer, .interfaceNotReady] +
             Readiness.Field.allCases.map { .field($0) } + Readiness.Endpoint.allCases.flatMap { endpoint in
                 [.json(endpoint), .http(endpoint)] + Readiness.ReadStage.allCases.map { .io(endpoint, $0) }
             }
@@ -489,8 +489,9 @@ private struct Fixture {
               "all native diagnostic codes are unique bounded literals without response data")
         check(!Readiness.Failure.json(.configs).allowsStartupRetry && !Readiness.Failure.http(.version).allowsStartupRetry &&
               !Readiness.Failure.resource.allowsStartupRetry && !Readiness.Failure.invalid.allowsStartupRetry &&
-              Readiness.Failure.field(.enable).allowsStartupRetry && Readiness.Failure.io(.configs, .receive).allowsStartupRetry,
-              "field and IO diagnostics preserve retry policy; malformed JSON and HTTP remain immediate failures")
+              Readiness.Failure.field(.enable).allowsStartupRetry && Readiness.Failure.io(.configs, .receive).allowsStartupRetry &&
+              Readiness.Failure.interfaceNotReady.allowsStartupRetry,
+              "field, interface and IO diagnostics preserve retry policy; malformed JSON and HTTP remain immediate failures")
         let failures = rows.filter { ($0["passed"] as? Bool) != true }.count
         let report: [String: Any] = ["passed": failures == 0, "checksPassed": rows.count - failures, "checksTotal": rows.count,
             "ordinaryUIDPrivateFileReadOnly": true, "actualCoreLaunched": false, "actualTunCreated": false,

@@ -44,8 +44,7 @@ export { getDriver }
 const siderHoverOpenDelay = 1000
 const siderHoverCloseDelay = 400
 
-const siderCardsPromise = import('@renderer/components/sider/sider-cards')
-const SiderCards = lazy(() => siderCardsPromise)
+const SiderCards = lazy(() => import('@renderer/components/sider/sider-cards'))
 /* eslint-disable react/prop-types */
 
 const ModeSelection: React.FC<{ onSelect: (mode: 'standard' | 'simple') => Promise<void> }> = ({

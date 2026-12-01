@@ -420,6 +420,7 @@ export function createConfigurationEditService(adapters: {
             'dns',
             'hosts',
             'ipv6',
+            'ntp',
             'sniffer',
             ...localProxyInheritedKeys,
             ...localProxySeparateKeys

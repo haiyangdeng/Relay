@@ -3,7 +3,7 @@ import type { Stats } from 'fs'
 import { execFile, spawn } from 'child_process'
 import { promisify } from 'util'
 import { randomUUID } from 'crypto'
-import { lstat, mkdtemp, open, realpath, rm, writeFile } from 'fs/promises'
+import { lstat, mkdtemp, open, readdir, realpath, rm, writeFile } from 'fs/promises'
 import { request } from 'http'
 import { dirname, join } from 'path'
 import { setTimeout as delay } from 'timers/promises'
@@ -22,8 +22,8 @@ import {
 import { validateCoreMode, type RelayCoreMode } from '../../../shared/relay/core'
 import { compileProfileResolution } from '../profiles/resolution'
 import { compileProfileRuntime } from '../profiles/runtime'
-import { profileSourceForOwnedCore } from './startup-node'
 import { healthURL, SMART_MODEL_CONTROLS } from '../profiles/groups'
+import { profileSourceForOwnedCore } from './startup-node'
 import {
   resourceCheckDefinition,
   checkResourceJob,
@@ -55,7 +55,11 @@ import { coreEnvironment, isolatedCoreConfiguration } from './configuration'
 import { controlledListeners, validateDedicatedRoute } from './dedicated-listeners'
 import { assertDedicatedPinnedNodeUnchanged } from './dedicated-pinned-node'
 import { probeLocalPort, probeLocalUdpPort, ownsHttpListener, ownsUdpListener } from './port'
-import { localProxyInheritedOptions } from './local-proxy-options'
+import {
+  DEFAULT_READONLY_NTP,
+  localProxyInheritedOptions,
+  localProxyNtpOption
+} from './local-proxy-options'
 import {
   localProxyGeography,
   localProxyGeoControls,
@@ -106,6 +110,8 @@ export interface OwnedCoreProfileOwner {
   readonly profileUUID: string
   assertLive(): void
   mayPersist(): boolean
+  readonly prebuiltConfiguration?: string
+  onUnexpectedExit?(code: number | null): void
 }
 export type OwnedCoreCleanupRegistration = (
   stop: () => Promise<void>,
@@ -207,7 +213,8 @@ export function ownedCoreConfiguration(
       parsed.mode !== 'rule' ||
       JSON.stringify(parsed.dns) !== JSON.stringify(baseline.dns) ||
       JSON.stringify(parsed.tun) !== JSON.stringify(baseline.tun) ||
-      JSON.stringify(parsed.ntp) !== JSON.stringify(baseline.ntp) ||
+      (JSON.stringify(parsed.ntp) !== JSON.stringify(baseline.ntp) &&
+        JSON.stringify(parsed.ntp) !== JSON.stringify(DEFAULT_READONLY_NTP)) ||
       JSON.stringify(parsed.sniffer) !== JSON.stringify(baseline.sniffer) ||
       JSON.stringify(parsed.profile) !== JSON.stringify(baseline.profile) ||
       !Array.isArray(parsed['proxy-groups']) ||
@@ -254,6 +261,8 @@ export function ownedCoreConfiguration(
     const probeNodes = parsed.proxies as Record<string, unknown>[]
     const probeGroups = parsed['proxy-groups'] as { proxies: unknown[] }[]
     const delayOnly = probeGroups[0].proxies.length === 1 && probeGroups[0].proxies[0] === 'REJECT'
+    if (JSON.stringify(parsed.ntp) === JSON.stringify(DEFAULT_READONLY_NTP))
+      baseline.ntp = { ...DEFAULT_READONLY_NTP }
     if ('unified-delay' in parsed) {
       if (!delayOnly || typeof parsed['unified-delay'] !== 'boolean')
         throw new Error('独立延迟测试设置无效。')
@@ -299,9 +308,11 @@ export function ownedCoreConfiguration(
     Object.assign(baseline, SMART_MODEL_CONTROLS)
   // HTTP inherits only validated settings from the source. Inert checks and
   // pinned isolated probes retain their original fixed configuration boundary.
-  if (kind === 'localProxy' && probeHosts === undefined)
-    Object.assign(baseline, localProxyInheritedOptions(parsed))
   if (runtimeAssets.length) Object.assign(baseline, localProxyGeoControls)
+  if (kind === 'localProxy' && probeHosts === undefined) {
+    Object.assign(baseline, localProxyInheritedOptions(parsed))
+    baseline.ntp = localProxyNtpOption(parsed.ntp)
+  }
   const variable =
     kind === 'inert'
       ? new Set<string>()
@@ -399,7 +410,8 @@ export async function startOwnedCore(
     purpose: 'isolated-probe-v1' | 'isolated-substore-v1'
     hosts: Readonly<Record<string, string>>
   },
-  runtimeAssets: readonly RuntimeAsset[] = []
+  runtimeAssets: readonly RuntimeAsset[] = [],
+  onUnexpectedExit?: (code: number | null) => void
 ): Promise<RelayOwnedCore> {
   const admitted = ownedCoreConfiguration(
     configuration,
@@ -533,10 +545,40 @@ export async function startOwnedCore(
     assertLive?.()
     if (path !== directory) throw new Error('隔离核心目录发生改变，未继续操作。')
   }
+  const verifiedGeoStats = new Map<string, Stats>()
   const verifyGeoAssets = async (): Promise<void> => {
     for (const asset of geoAssets) {
-      const copied = await readBinaryResource(join(directory, asset.path), true)
+      const target = join(directory, asset.path)
+      const previous = verifiedGeoStats.get(asset.path)
+      if (previous) {
+        try {
+          const current = await lstat(target)
+          if (
+            current.isFile() &&
+            !current.isSymbolicLink() &&
+            current.dev === previous.dev &&
+            current.ino === previous.ino &&
+            current.size === previous.size &&
+            current.mtimeMs === previous.mtimeMs &&
+            current.ctimeMs === previous.ctimeMs &&
+            current.mode === previous.mode &&
+            current.uid === previous.uid &&
+            current.nlink === 1
+          )
+            continue
+        } catch {
+          // Fall through to full read + hash verification.
+        }
+      }
+      const copied = await readBinaryResource(target, true)
       if (resourceHash(copied) !== asset.sha256) throw new Error('自有地理数据库已变化。')
+      try {
+        const stat = await lstat(target)
+        if (stat.isFile() && !stat.isSymbolicLink() && stat.nlink === 1)
+          verifiedGeoStats.set(asset.path, stat)
+      } catch {
+        // Ignore stat caching failure in mocked test environments.
+      }
     }
   }
   let releaseProbeWorkspace: (() => void) | undefined
@@ -561,6 +603,7 @@ export async function startOwnedCore(
   const logBuffer = createCoreLogBuffer()
   const logs = (): readonly string[] => logBuffer.snapshot()
   let trafficReader: ReturnType<typeof createOwnedTrafficReader> | undefined
+  let lastTrafficListenerCheckAt = 0
   const stop = (): Promise<void> => {
     if (stoppingPromise) return stoppingPromise
     stopping = true
@@ -576,7 +619,7 @@ export async function startOwnedCore(
       }
       if (learningRequested && parserCompletion) await parserCompletion
       if (child && !closed && closePromise) {
-        await stopOwnedChild(child, closePromise, kind)
+        await stopOwnedChild(child, closePromise, kind, !learningRequested)
       }
       if (child && closePromise) await closePromise
       if (learningRequested) {
@@ -838,11 +881,15 @@ export async function startOwnedCore(
       live()
       assertOwnedTrafficSocket(before, knownSocket, uid, gid, pin)
       pin ??= before
+      const nowMs = performance.now()
+      const shouldCheckListeners =
+        !pin || lastTrafficListenerCheckAt === 0 || nowMs - lastTrafficListenerCheckAt >= 30000
       const [config, version, owns] = await Promise.all([
         read('configs', { assertLive: live }),
         read('version', { assertLive: live }),
-        ownsOrdinaryListeners(pid)
+        shouldCheckListeners ? ownsOrdinaryListeners(pid) : Promise.resolve(true)
       ])
+      if (shouldCheckListeners && owns) lastTrafficListenerCheckAt = performance.now()
       live()
       if (
         !ports ||
@@ -1222,6 +1269,13 @@ export async function startOwnedCore(
         closeCode = code
         closedDuringStop = stopping
         resolve()
+        if (!stopping && onUnexpectedExit) {
+          try {
+            onUnexpectedExit(code)
+          } catch {
+            // Never allow observer failure to break child cleanup.
+          }
+        }
       })
     })
     child.once('error', () => {
@@ -1237,7 +1291,7 @@ export async function startOwnedCore(
       await writeProbeOwner(directory, probeOwner)
       assertLaunch()
     }
-    const deadline = performance.now() + 8000
+    const deadline = performance.now() + 30000
     let version: Record<string, unknown> | undefined
     while (!closed && !launchFailed && performance.now() < deadline) {
       assertLaunch()
@@ -1310,4 +1364,67 @@ export async function startOwnedCore(
     if (error instanceof OwnedCoreConfigurationTimeoutError) throw error
     throw new Error('隔离核心未就绪，已结束本次实例；未改变系统代理、DNS或TUN。')
   }
+}
+
+export async function sweepOrphanedCoreTempDirs(
+  activeDirectories: ReadonlySet<string> = new Set(),
+  minAgeMs = 5 * 60 * 1000
+): Promise<number> {
+  const uid = process.getuid?.()
+  if (uid === undefined) return 0
+  const tmpRoot = '/private/tmp'
+  const prefixes = [`relay-proxy-${uid}-`, `relay-core-${uid}-`]
+  let entries: string[]
+  try {
+    entries = await readdir(tmpRoot)
+  } catch {
+    return 0
+  }
+  const nowMs = Date.now()
+  let removed = 0
+  for (const name of entries) {
+    if (!prefixes.some((prefix) => name.startsWith(prefix))) continue
+    const full = join(tmpRoot, name)
+    if (activeDirectories.has(full)) continue
+    try {
+      const info = await lstat(full)
+      if (
+        !info.isDirectory() ||
+        info.isSymbolicLink() ||
+        info.uid !== uid ||
+        (info.mode & 0o7777) !== 0o700
+      )
+        continue
+      if (nowMs - info.mtimeMs < minAgeMs) continue
+      // Only remove if api.sock is absent or refuses connections (dead process).
+      const sock = join(full, 'api.sock')
+      let sockAlive = false
+      try {
+        await lstat(sock)
+        sockAlive = await new Promise<boolean>((resolve) => {
+          const req = request(
+            { socketPath: sock, path: '/version', method: 'GET', timeout: 300, agent: false },
+            (res) => {
+              res.resume()
+              resolve(true)
+            }
+          )
+          req.on('timeout', () => {
+            req.destroy()
+            resolve(false)
+          })
+          req.on('error', () => resolve(false))
+          req.end()
+        })
+      } catch {
+        sockAlive = false
+      }
+      if (sockAlive) continue
+      await rm(full, { recursive: true, force: true })
+      removed++
+    } catch {
+      // Best-effort cleanup of orphaned temp directories.
+    }
+  }
+  return removed
 }

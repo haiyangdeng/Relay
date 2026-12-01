@@ -1,7 +1,7 @@
 appId: local.relay.network.preview
 productName: Relay
 copyright: Relay contributors; Clash Party and third-party notices retained
-buildVersion: '28'
+buildVersion: '30'
 directories:
   output: release/apps.noindex
   buildResources: build

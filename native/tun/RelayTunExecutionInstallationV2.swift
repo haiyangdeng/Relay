@@ -32,7 +32,8 @@ struct RelayTunExecutionInstallationV2 {
               value.regular, value.links == 1, value.size > 0, value.size <= limit else { throw Failure.file }
     }
     static func load(currentUID: uid_t, architecture: Receipt.Architecture,
-                     read: Reader, signature: Signature) throws -> Self {
+                     read: Reader, signature: Signature,
+                     verifyAllArchitectures: Bool = true) throws -> Self {
         guard currentUID > 0 else { throw Failure.uid }
         let record = try read(manifest, 16384, true, false)
         try checked(record, mode: 0o644, limit: 16384)
@@ -59,9 +60,11 @@ struct RelayTunExecutionInstallationV2 {
             guard let item = listed[key] as? [String: Any], Set(item.keys) == ["sha256", "size"],
                   item["sha256"] as? String == expected.sha256,
                   RelayTunStrictJSON.integer(item["size"]) == expected.size else { throw Failure.identity }
-            let body = try read(corePath(arch), 134217728, false, true)
-            try checked(body, mode: 0o4755)
-            guard body.sha256 == expected.sha256, body.size == expected.size else { throw Failure.identity }
+            if verifyAllArchitectures || arch == architecture {
+                let body = try read(corePath(arch), 134217728, false, true)
+                try checked(body, mode: 0o4755)
+                guard body.sha256 == expected.sha256, body.size == expected.size else { throw Failure.identity }
+            }
             if arch == architecture { selected = expected }
         }
         let busy = try read(lock, 64, true, false)
@@ -90,7 +93,7 @@ extension RelayTunExecutionInstallationV2 {
             let file = try RelayTunHelperTrust.managedFileFacts(path, limit: limit, contents: contents, setuidCore: setuidCore)
             return .init(data: file.data, sha256: file.sha256, size: file.size, owner: file.owner, mode: file.mode,
                          plainParents: file.plainParents, stable: file.stable, regular: file.regular, links: file.links)
-        }, signature: RelayTunHelperTrust.verifySignature)
+        }, signature: RelayTunHelperTrust.verifySignature, verifyAllArchitectures: false)
     }
     // Share the established lock description with this invocation's exact Core.
     // The complete installation is re-read after flock; a changed revision is

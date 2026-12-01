@@ -138,7 +138,7 @@ export function systemProxySettings(raw: unknown): SystemProxySettings {
     host: raw.host,
     port: Number(raw.port),
     socks: raw.socks,
-    bypass: [...raw.bypass] as string[],
+    bypass: [...new Set(raw.bypass as string[])],
     excludeSimple: raw.excludeSimple,
     serviceIDs: [...raw.serviceIDs] as string[],
     pacScript: raw.pacScript

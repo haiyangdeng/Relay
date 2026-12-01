@@ -246,6 +246,8 @@ const validInvokeChannels = [
   'relayLocalProxyReloadPrepare',
   'relayLocalProxyReload',
   'relayDedicatedInspect',
+  'relayClaudeDesktopStatus',
+  'relayClaudeDesktopLaunch',
   'relayIsolatedProbeTargets',
   'relayIsolatedProbePrepare',
   'relayIsolatedProbeRun',

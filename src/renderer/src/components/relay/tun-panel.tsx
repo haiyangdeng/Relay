@@ -252,8 +252,8 @@ export function RelayTunControls({
         <details open>
           <summary>安装与授权说明</summary>
           <p>
-            使用本版交付目录中的 RelayTun-CoreManaged-v2-local-geodata-v1.pkg，双击后按 macOS
-            安装器提示输入管理员密码。
+            使用本版交付目录中与本机芯片匹配的 Relay 安装器（Apple-Silicon 或 Intel
+            Installer.pkg），双击后按 macOS 安装器提示输入管理员密码。
           </p>
           <p>
             安装完成后点击“刷新授权状态”。该组件属于 Relay，安装不会替你停止 Clash Party 或自动启用

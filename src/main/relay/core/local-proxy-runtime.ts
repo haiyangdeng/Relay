@@ -24,7 +24,11 @@ import {
 import { injectDedicatedListeners } from './dedicated-listeners'
 import { applySavedSelectorDefaults } from './startup-node'
 import { mergeDedicatedPinnedNode } from './dedicated-pinned-node'
-import { localProxyInheritedOptions, validateLocalProxySourceOptions } from './local-proxy-options'
+import {
+  localProxyInheritedOptions,
+  localProxyNtpOption,
+  validateLocalProxySourceOptions
+} from './local-proxy-options'
 import {
   localProxyGeography,
   localProxyGeoControls,
@@ -141,8 +145,9 @@ export function localProxyConfiguration(
     groups.push(group)
   }
   validateLocalProxySourceOptions(sourceData)
-  Object.assign(config, localProxyInheritedOptions(sourceData))
   if (runtimeAssets.length) Object.assign(config, localProxyGeoControls)
+  Object.assign(config, localProxyInheritedOptions(sourceData))
+  config.ntp = localProxyNtpOption(sourceData.ntp)
   config.port = ordinaryPorts.http
   config['socks-port'] = ordinaryPorts.socks
   config['mixed-port'] = ordinaryPorts.mixed
@@ -158,8 +163,6 @@ export function localProxyConfiguration(
     listenerSuppressed: false
   }
   if (mode === 'profile') {
-    const data = analyzeProfile(source).data
-    if (!data) throw new Error('配置来源无效。')
     const targets = new Set([
       'DIRECT',
       ...groups.map((group) => group.name),
@@ -171,7 +174,7 @@ export function localProxyConfiguration(
       for (const node of config.proxies)
         if (node && typeof node === 'object' && typeof node.name === 'string')
           targets.add(node.name)
-    const result = compileProfileResolution(data, targets, geography)
+    const result = compileProfileResolution(sourceData, targets, geography)
     config.dns = result.dns
     config.hosts = result.hosts
     config.ipv6 = result.ipv6
@@ -200,28 +203,33 @@ export async function startLocalProxyCore(
   runtimeAssets: readonly RuntimeAsset[] = [],
   ports?: LocalProxyPorts,
   pinnedNode?: Record<string, unknown>,
-  savedSelectors?: ReadonlyMap<string, string>
+  savedSelectors?: ReadonlyMap<string, string>,
+  onUnexpectedExit?: (code: number | null) => void,
+  prebuiltConfiguration?: string
 ): Promise<RelayOwnedCore> {
-  const built = localProxyConfiguration(
-    source,
-    port,
-    resolverMode,
-    dedicated,
-    logLevel,
-    runtimeAssets,
-    ports,
-    pinnedNode,
-    savedSelectors
-  )
+  const configuration =
+    prebuiltConfiguration ??
+    localProxyConfiguration(
+      source,
+      port,
+      resolverMode,
+      dedicated,
+      logLevel,
+      runtimeAssets,
+      ports,
+      pinnedNode,
+      savedSelectors
+    ).configuration
   return startOwnedCore(
     resourceRoot,
-    built.configuration,
+    configuration,
     'localProxy',
     registerCleanup,
     undefined,
     undefined,
     learningContext,
     undefined,
-    runtimeAssets
+    runtimeAssets,
+    onUnexpectedExit
   )
 }

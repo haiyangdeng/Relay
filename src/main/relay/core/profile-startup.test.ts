@@ -476,4 +476,16 @@ describe('one-click ordinary system proxy startup', () => {
     expect(f.adapters.prepare).not.toHaveBeenCalled()
     expect(f.adapters.start).not.toHaveBeenCalled()
   })
+  it('auto-archives a stale dead owner record via recoverStaleRecord and retries startup cleanly', async () => {
+    const f = fixture()
+    f.adapters.prepare
+      .mockResolvedValueOnce({ canStart: false, hasRecord: true, evidenceId: 'stale' })
+      .mockResolvedValueOnce({ canStart: true, hasRecord: false, evidenceId: 'recovered' })
+    const recoverStaleRecord = vi.fn(async () => true)
+    const manager = createProfileStartup({ ...f.adapters, recoverStaleRecord })
+    expect(await manager.run()).toBe('started')
+    expect(recoverStaleRecord).toHaveBeenCalledOnce()
+    expect(f.adapters.prepare).toHaveBeenCalledTimes(2)
+    expect(f.adapters.start).toHaveBeenCalledExactlyOnceWith('recovered', expect.any(Function))
+  })
 })

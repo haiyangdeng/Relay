@@ -24,9 +24,9 @@ import Darwin
             check(lifetime.acquire() && lifetime.acquire(), "connection and transaction hold separate leases")
             clock = 30; lifetime.release()
             check(!lifetime.beginIdleShutdown(), "client disconnect cannot interrupt in-flight rollback or commit")
-            lifetime.release(); clock = 44
+            lifetime.release(); clock = 329
             check(!lifetime.beginIdleShutdown(), "idle grace starts after the final operation finishes")
-            clock = 45
+            clock = 330
             check(lifetime.beginIdleShutdown() && !lifetime.acquire() && !lifetime.beginIdleShutdown(), "idle shutdown is atomic and refuses newly racing connections")
             let sha = String(repeating: "a", count: 64), arm = String(repeating: "b", count: 40), intel = String(repeating: "c", count: 40)
             let pin = Pin(sha256: sha, size: 1024, cdhashes: ["arm64": arm, "x86_64": intel])
@@ -80,7 +80,7 @@ import Darwin
             check(true, "status request has no mutation snapshots")
             for (name, badRequest) in [
                 ("unsupported version", request(version: 2)), ("expired deadline", request(deadline: 99)),
-                ("excessive deadline", request(deadline: 111)), ("infinite deadline", request(deadline: .infinity)),
+                ("excessive deadline", request(deadline: 121)), ("infinite deadline", request(deadline: .infinity)),
                 ("NaN deadline", request(deadline: .nan)), ("invalid nonce", request(nonce: "bad")),
                 ("missing before", request(nil, target)), ("missing target", request(before, nil)),
                 ("status with snapshots", request(operation: .status))
@@ -156,7 +156,7 @@ import Darwin
             rejects("daemon handshake cannot exceed the total connection window") {
                 try request(nil, nil, operation: .status, deadline: 161).validate(now: 100)
             }
-            for (daemonReady, expectedWriteDeadline) in [(110.7, 118.7 as TimeInterval?), (156.5, 160), (160.1, nil)] {
+            for (daemonReady, expectedWriteDeadline) in [(110.7, 130.7 as TimeInterval?), (156.5, 160), (160.1, nil)] {
                 var now: TimeInterval = 100, opened = 0, handshakes = 0
                 var writes: [TimeInterval] = [], exactHandshake = true, completed = false
                 do {
@@ -198,7 +198,7 @@ import Darwin
                     success = true
                 } catch let receipt as Client.NotSubmitted { proof = receipt.nonce } catch {}
                 let expired = ready >= connectionIntent.deadline
-                check(calls == (expired ? ["status"] : ["status", "change"]) && windows == (expired ? [] : [8]) &&
+                check(calls == (expired ? ["status"] : ["status", "change"]) && windows == (expired ? [] : [Request.writeWindow]) &&
                     proof == (expired ? nonce : nil) && success == (!expired && !lateReply),
                     "single cold connection waits until \(ready); lost write reply=\(lateReply), no-write proof=\(expired)")
             }

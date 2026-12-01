@@ -1,8 +1,32 @@
 {
   "schemaVersion": 1,
   "repositoryUrl": "https://github.com/haiyangdeng/Relay",
-  "currentVersion": "1.0.0-build.28",
+  "currentVersion": "1.1.0",
   "releases": [
+    {
+      "version": "1.1.0",
+      "status": "pending",
+      "minimumOS": "macOS 13 或更高版本",
+      "notes": [
+        "Apple Silicon 与 Intel 统一至 V1.1.0（构建 30）：修复残留死会话自愈、只读 NTP 容错、休眠唤醒恢复、系统代理延迟与 TUN 首次启动可靠性。",
+        "新增无需付费 Apple 系统扩展的 Claude 桌面端防直连安全启动与状态核验，与 Edge 桌面专用登录打通并修复默认浏览器恢复时的缓存竞态。",
+        "安装包上传并核对 SHA-256 后开放下载。"
+      ],
+      "assets": [
+        {
+          "arch": "arm64",
+          "label": "Apple Silicon",
+          "filename": "Relay-1.1.0-macOS-arm64.pkg",
+          "buildVersion": "30"
+        },
+        {
+          "arch": "x64",
+          "label": "Intel",
+          "filename": "Relay-1.1.0-macOS-x64.pkg",
+          "buildVersion": "30"
+        }
+      ]
+    },
     {
       "version": "1.0.0-build.28",
       "status": "published",

@@ -3,6 +3,7 @@ import { isForbiddenHost } from '../../resolve/plugin/net-guard'
 import { analyzeProfile, reservedProfileTargets } from '../profiles/inspect'
 import { supportedNode, projectNode } from '../profiles/nodes'
 import { isolatedCoreConfiguration } from '../core/configuration'
+import { DEFAULT_READONLY_NTP } from '../core/local-proxy-options'
 import { ownedCoreConfiguration } from '../core/owned-runtime'
 import { profileHash } from '../profiles/source'
 import type {
@@ -248,6 +249,7 @@ export function isolatedProbeConfiguration(
   if (admitted.has(isolatedProbeGroup)) throw new Error('节点名与独立探测保留名称冲突。')
   const config = {
     ...isolatedCoreConfiguration('rule'),
+    ntp: { ...DEFAULT_READONLY_NTP },
     port,
     ...(testingDelay ? { 'unified-delay': data.config['unified-delay'] === true } : {}),
     hosts: Object.fromEntries(Object.entries(pinnedHosts).sort(([a], [b]) => a.localeCompare(b))),

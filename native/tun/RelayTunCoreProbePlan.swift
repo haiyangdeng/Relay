@@ -106,7 +106,7 @@ enum RelayTunCoreProbePlan {
         // this fixture completed the core's shutdown rather than truncating it.
         guard stopped.waitStatus == 0, !stopped.forced else { throw Failure.childUnknown }
     }
-    static func stopOwnedChild(_ driver: StopDriver) throws -> Stopped {
+    static func stopOwnedChild(_ driver: StopDriver, gracefulTimeout: UInt64 = gracefulMilliseconds) throws -> Stopped {
         func observe() throws -> Int32? {
             switch try driver.wait() { case .running: return nil; case .exited(let value): return value; case .unknown: throw Failure.childUnknown }
         }
@@ -116,7 +116,8 @@ enum RelayTunCoreProbePlan {
             let start = driver.now()
             guard start <= UInt64.max - milliseconds else { throw Failure.deadline }
             var previous = start
-            for _ in 0..<600 {
+            let limit = max(600, Int(milliseconds / 10) + 300)
+            for _ in 0..<limit {
                 if let status = try observe() { return status }
                 let now = driver.now()
                 guard now >= previous else { throw Failure.deadline }; previous = now
@@ -125,7 +126,7 @@ enum RelayTunCoreProbePlan {
             }
             throw Failure.deadline
         }
-        if let status = try until(gracefulMilliseconds) { return .init(waitStatus: status, forced: false) }
+        if let status = try until(gracefulTimeout) { return .init(waitStatus: status, forced: false) }
         // Recheck the exact unreaped child immediately before escalation.
         if let status = try observe() { return .init(waitStatus: status, forced: false) }
         try driver.signal(SIGKILL)

@@ -96,10 +96,18 @@ export function createStartupPreferences(context: RelayStateContext) {
             previous.profileId === profileId ? previous.selectors : others.get(profileId)
           )
           if (previous.profileId && previous.profileId !== profileId && previous.selectors.length)
-            others.set(previous.profileId, previous.selectors)
+            others.set(previous.profileId, previous.selectors.slice(-81))
           others.delete(profileId)
-          if (member) selectors.set(group, member)
-          else selectors.delete(group)
+          if (member) {
+            // Re-insert so the most recently chosen group stays newest when capping to 81 entries.
+            selectors.delete(group)
+            selectors.set(group, member)
+            while (selectors.size > 81) {
+              const oldest = selectors.keys().next().value
+              if (oldest === undefined) break
+              selectors.delete(oldest)
+            }
+          } else selectors.delete(group)
           return {
             systemProxy: previous.systemProxy,
             profileId,

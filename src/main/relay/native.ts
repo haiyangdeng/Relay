@@ -51,6 +51,12 @@ import {
 } from '../../shared/relay/edge'
 import { validateGuardReadiness, type RelayGuardReadiness } from '../../shared/relay/guard'
 import {
+  validateClaudeDesktopLaunchResult,
+  validateClaudeDesktopStatus,
+  type ClaudeDesktopLaunchResult,
+  type ClaudeDesktopProtectionStatus
+} from '../../shared/relay/ai-clients'
+import {
   systemProxyReport,
   type SystemProxyReport,
   type NativeSystemProxySettings
@@ -230,6 +236,28 @@ export function desktopReadinessNative(
   context: RelayStateContext
 ): Promise<RelayDesktopReadiness> {
   return invokeNative(executable, '--desktop-readiness', context).then(validateDesktopReadiness)
+}
+export function claudeDesktopStatusNative(
+  executable: string,
+  context: RelayStateContext,
+  ports?: { httpPort?: number; socksPort?: number }
+): Promise<ClaudeDesktopProtectionStatus> {
+  return invokeNative(executable, '--claude-desktop-status', {
+    context,
+    ...(ports?.httpPort !== undefined ? { httpPort: ports.httpPort } : {}),
+    ...(ports?.socksPort !== undefined ? { socksPort: ports.socksPort } : {})
+  }).then(validateClaudeDesktopStatus)
+}
+export function claudeDesktopLaunchNative(
+  executable: string,
+  context: RelayStateContext,
+  ports: { httpPort: number; socksPort?: number }
+): Promise<ClaudeDesktopLaunchResult> {
+  return invokeNative(executable, '--claude-desktop-launch', {
+    context,
+    httpPort: ports.httpPort,
+    ...(ports.socksPort !== undefined ? { socksPort: ports.socksPort } : {})
+  }).then(validateClaudeDesktopLaunchResult)
 }
 export function prepareCodeNative(
   executable: string,
@@ -428,6 +456,8 @@ function invokeNative(
     | '--code-prepare'
     | '--code-apply'
     | '--desktop-readiness'
+    | '--claude-desktop-status'
+    | '--claude-desktop-launch'
     | '--core-record-recovery'
     | '--core-preferences'
     | '--backup-move'
@@ -470,6 +500,7 @@ function invokeNative(
         selection: RelayProfileSelection
         expectedRevision: string
       }
+    | { context: RelayStateContext; httpPort?: number; socksPort?: number }
     | ({ action: 'save'; context: RelayStateContext } & RelaySavePreferencesRequest)
 ): Promise<unknown> {
   return new Promise((resolve, reject) => {

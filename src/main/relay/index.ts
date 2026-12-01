@@ -90,6 +90,8 @@ import {
   prepareCodeNative,
   applyCodeNative,
   desktopReadinessNative,
+  claudeDesktopStatusNative,
+  claudeDesktopLaunchNative,
   inspectEdgeNative,
   openEdgeToolNative,
   guardReadinessNative,
@@ -111,6 +113,7 @@ import { createTerminalLeaseChannel } from './guard/terminal-lease-channel'
 import { createUIPreferencesService } from './ui-preferences/service'
 import { SystemProxyDraftStore } from './system-proxy/draft-store'
 import { LocalProxyPlanStore } from './core/local-proxy-plan-store'
+import { DEFAULT_READONLY_NTP } from './core/local-proxy-options'
 import { createMaintenanceService } from './maintenance/service'
 import { RelayMaintenanceStore } from './maintenance/store'
 import { runOwnedResetBootstrap } from './maintenance/reset-bootstrap'
@@ -247,6 +250,7 @@ import { createProfileStartup } from './core/profile-startup'
 import { createStartupPreferences } from './core/startup-preferences'
 import { applyStartupSystemProxy } from './core/startup-system-proxy'
 import { startLocalProxyCore } from './core/local-proxy-runtime'
+import { sweepOrphanedCoreTempDirs } from './core/owned-runtime'
 import {
   probeLocalPort,
   probeLocalUdpPort,
@@ -545,7 +549,7 @@ app
     const systemProxyDraft = new SystemProxyDraftStore(stateContext())
     const localProxyPlanStore = new LocalProxyPlanStore(stateContext())
     const localPreferencesBusy = (): boolean =>
-      uiPreferences.isBusy() || systemProxyDraft.isBusy() || localProxyPlanStore.isBusy()
+      uiPreferences.isBusy() || systemProxyDraft.isMutating() || localProxyPlanStore.isMutating()
     await uiPreferences.initialize().catch(() => {
       console.warn('本地界面偏好未确认，原文件保留；请从偏好入口重新读取。')
     })
@@ -1127,9 +1131,17 @@ app
       pendingProxyChoices.add(operation)
       return operation.finally(() => pendingProxyChoices.delete(operation))
     }
+    let unexpectedExitRecoveryPending = false
+    let lastUnexpectedExitAttemptAt = 0
+    let triggerUnexpectedLocalProxyRecovery: (() => void) | undefined
     const localProxy = createLocalProxyService({
       rememberSelector: startupPreferences.select,
       readSelectors: startupPreferences.selectors,
+      onDiagnosticLog: (message) => void mainWindowLogger.warn(message),
+      onUnexpectedExit: () => {
+        notifyClash()
+        triggerUnexpectedLocalProxyRecovery?.()
+      },
       beforeRuntimeMutation: async () => {
         await guardManagement?.beforeRuntimeMutation()
         await scopedCLI?.beforeRuntimeMutation()
@@ -1214,7 +1226,9 @@ app
               runtimeAssets,
               ports,
               pinnedNode,
-              selectors
+              selectors,
+              owner.onUnexpectedExit,
+              owner.prebuiltConfiguration
             ),
       confirmStart: async (_preparation, assertContext) => {
         const owner = window,
@@ -1342,7 +1356,19 @@ app
       tunObservation: TunNativeInspection | undefined,
       tunHost: TunSessionHost | undefined
     let trayTunSessionId: string | undefined
+    let tunHelperCache:
+      | {
+          at: number
+          helper: TunStatus['helper']
+          warnings: string[]
+        }
+      | undefined
+    let tunHelperInFlight: Promise<{ helper: TunStatus['helper']; warnings: string[] }> | undefined
+    const invalidateTunHelperCache = (): void => {
+      tunHelperCache = undefined
+    }
     const notifyTun = (): void => {
+      invalidateTunHelperCache()
       const state = tunSession.state()
       const sessionId = state.owned && state.phase === 'active' ? state.sessionId : undefined
       if (sessionId !== trayTunSessionId) {
@@ -1697,11 +1723,23 @@ app
         stopLocal: async () => {
           if (!local.instanceId) return true
           const stopped = await localProxy.action({ action: 'stop', instanceId: local.instanceId })
-          return (
+          const confirmed =
             stopped.status === 'stopped' &&
             !localProxy.state().owned &&
             !localProxy.state().uncertain
-          )
+          // The TUN core binds the same listener ports. Starting it while the
+          // just-stopped ordinary core's sockets are still closing made the first
+          // TUN start fail and a manual retry succeed. Wait (bounded) for the
+          // exclusive bind to become possible; the native prepare still owns the
+          // final conflict verdict.
+          if (confirmed) {
+            try {
+              await waitForTunPlanPorts(plan, () => undefined)
+            } catch {
+              /* Best effort only; the native start reports real conflicts. */
+            }
+          }
+          return confirmed
         },
         resumeLocal: async (choices) => {
           const assertResumeOwner = (): void => {
@@ -1788,7 +1826,11 @@ app
       const prepared = await configurationEdit.prepareForTun(selection, {
         transform: (configuration) => ({
           ...tunLocalPlanProjection(configuration, plan, pin?.node, selections, savedSelectors),
-          ...(local.mode ? { mode: local.mode } : {})
+          ...(local.mode ? { mode: local.mode } : {}),
+          // Shadowsocks 2022 / VMess reject requests once the host clock drifts
+          // beyond ~30 s (e.g. after a long sleep). Default to Mihomo's
+          // read-only NTP offset; never write the system clock.
+          ...(configuration.ntp === undefined ? { ntp: { ...DEFAULT_READONLY_NTP } } : {})
         }),
         recheck
       })
@@ -1894,43 +1936,64 @@ app
         await Promise.all([geoOrigins.requestClose(), tunSession.whenIdle()])
       }
     })
-    const tunStatus = async (): Promise<TunStatus> => {
-      try {
-        const installed = await readTunInstallation('core-managed')
-        if (!installed)
-          return {
-            session: tunSession.state(),
-            ordinaryRecovery: tunHandoff.ordinaryRecovery(),
-            helper: 'missing',
-            warnings: [
-              'Mihomo 自管 TUN 权限组件尚未安装。请按自用版说明安装与当前用户及版本匹配的组件，再重新检查。App 不会自动安装组件。'
-            ]
+    const readTunHelperState = async (
+      forceInspect = false
+    ): Promise<{ helper: TunStatus['helper']; warnings: string[] }> => {
+      const nowMs = Date.now()
+      if (!forceInspect && tunHelperCache && nowMs - tunHelperCache.at < 15000) {
+        return { helper: tunHelperCache.helper, warnings: [...tunHelperCache.warnings] }
+      }
+      if (!forceInspect && tunHelperInFlight) return tunHelperInFlight
+      const task = (async (): Promise<{ helper: TunStatus['helper']; warnings: string[] }> => {
+        try {
+          const installed = await readTunInstallation('core-managed')
+          if (!installed) {
+            const missing = {
+              helper: 'missing' as const,
+              warnings: [
+                'Mihomo 自管 TUN 权限组件尚未安装。请按自用版说明安装与当前用户及版本匹配的组件，再重新检查。App 不会自动安装组件。'
+              ]
+            }
+            tunHelperCache = { at: Date.now(), ...missing }
+            return missing
           }
-        const observed = await inspectTunNative(installed)
-        const httpPort = tunHandoff.proxyPort()
-        return {
-          mixedPort: tunHandoff.mixedPort(),
-          ...(httpPort === undefined ? {} : { httpPort }),
-          session: tunSession.state(),
-          ordinaryRecovery: tunHandoff.ordinaryRecovery(),
-          helper:
-            observed.helper.state === 'ready'
-              ? 'ready'
-              : observed.helper.state === 'requiresApproval'
-                ? 'requiresApproval'
-                : 'unconfirmed',
-          warnings:
-            observed.helper.state === 'ready'
-              ? []
-              : ['辅助程序认证／执行器尚未就绪，请核对安装与授权。']
+          const observed = await inspectTunNative(installed)
+          const resolved: { helper: TunStatus['helper']; warnings: string[] } = {
+            helper:
+              observed.helper.state === 'ready'
+                ? 'ready'
+                : observed.helper.state === 'requiresApproval'
+                  ? 'requiresApproval'
+                  : 'unconfirmed',
+            warnings:
+              observed.helper.state === 'ready'
+                ? []
+                : ['辅助程序认证／执行器尚未就绪，请核对安装与授权。']
+          }
+          tunHelperCache = { at: Date.now(), ...resolved }
+          return resolved
+        } catch {
+          return {
+            helper: 'unconfirmed',
+            warnings: ['TUN辅助程序或网络环境检查未通过；请核对本次安装候选与恢复记录。']
+          }
         }
-      } catch {
-        return {
-          session: tunSession.state(),
-          ordinaryRecovery: tunHandoff.ordinaryRecovery(),
-          helper: 'unconfirmed',
-          warnings: ['TUN辅助程序或网络环境检查未通过；请核对本次安装候选与恢复记录。']
-        }
+      })().finally(() => {
+        if (tunHelperInFlight === task) tunHelperInFlight = undefined
+      })
+      tunHelperInFlight = task
+      return task
+    }
+    const tunStatus = async (forceInspect = false): Promise<TunStatus> => {
+      const helperInfo = await readTunHelperState(forceInspect)
+      const httpPort = tunHandoff.proxyPort()
+      return {
+        ...(helperInfo.helper !== 'missing' ? { mixedPort: tunHandoff.mixedPort() } : {}),
+        ...(helperInfo.helper !== 'missing' && httpPort !== undefined ? { httpPort } : {}),
+        session: tunSession.state(),
+        ordinaryRecovery: tunHandoff.ordinaryRecovery(),
+        helper: helperInfo.helper,
+        warnings: [...helperInfo.warnings]
       }
     }
     const coreRecordRecovery = createCoreRecordRecovery({
@@ -1942,11 +2005,161 @@ app
         return actionWindowAvailable()
       }
     })
+    let startupLifecycleEpoch = 0
+    const backgroundStartupContext = (): (() => void) => {
+      const epoch = startupLifecycleEpoch
+      return () => {
+        if (
+          epoch !== startupLifecycleEpoch ||
+          automaticUninstallRequested ||
+          quitAfterRestore ||
+          shellQuitting ||
+          coreOwnerBlocks()
+        )
+          throw new Error('持久代理的本次后台启动已失效。')
+      }
+    }
+    const recoverStaleCoreRecord = async (
+      plan: Parameters<typeof waitForTunPlanPorts>[0],
+      current: () => void
+    ): Promise<boolean> => {
+      try {
+        if (core.isBlocking() || localProxy.isBlocking() || tunSession.isBlocking()) return false
+        const inspected = await coreRecordRecoveryNative(nativePath(), stateContext(), 'inspect')
+        current()
+        if (!inspected.canArchive || !inspected.revision) return false
+        const portsAvailable = await waitForTunPlanPorts(plan, current)
+        current()
+        if (!portsAvailable) return false
+        const archived = await coreRecordRecoveryNative(
+          nativePath(),
+          stateContext(),
+          'archive',
+          inspected.revision
+        )
+        void mainWindowLogger.info(
+          `Relay auto-archived stale Core session record: status=${archived.status}`
+        )
+        return archived.status === 'archived'
+      } catch (error) {
+        void mainWindowLogger.warn(
+          `Relay stale Core record auto-recovery skipped: ${error instanceof Error ? error.message : String(error)}`
+        )
+        return false
+      }
+    }
+    const restoreSystemProxyIfOwnedDead = async (): Promise<void> => {
+      try {
+        await systemProxy.whenIdle()
+        const sysState = systemProxy.state()
+        if (sysState.report?.status !== 'active' || !sysState.report.recordID) return
+        const prepared = await systemProxy.prepareRestore()
+        if (prepared.report.canRestore) await systemProxy.execute(prepared.evidenceId)
+      } catch {
+        // Best-effort fallback to avoid blackholing traffic when proxy cannot recover.
+      }
+    }
+    const restartDeadLocalProxy = async (reason: string): Promise<boolean> => {
+      if (
+        automaticUninstallRequested ||
+        quitAfterRestore ||
+        shellQuitting ||
+        tunSession.state().owned ||
+        tunHandoff.isBusy()
+      )
+        return false
+      try {
+        await localProxy.whenIdle()
+        const current = localProxy.state()
+        if (current.owned && current.instanceId) {
+          await localProxy
+            .action({ action: 'stop', instanceId: current.instanceId })
+            .catch(() => {})
+        }
+        const live = backgroundStartupContext()
+        const selection = await coreSelection.readPreferred()
+        if (!selection) {
+          await restoreSystemProxyIfOwnedDead()
+          return false
+        }
+        const startupPlan = await localProxyPlanStore.read()
+        await recoverStaleCoreRecord(startupPlan.document, live)
+        const prepared = await localProxy.prepare({
+          profile: selection,
+          ...startupPlan.document,
+          lifetime: 'main'
+        })
+        if (!prepared.canStart) {
+          await restoreSystemProxyIfOwnedDead()
+          return false
+        }
+        const started = await localProxy.action(
+          { action: 'start', evidenceId: prepared.evidenceId },
+          live
+        )
+        notifyClash()
+        if (started.status === 'started') {
+          void mainWindowLogger.info(`Relay localProxy recovered after ${reason}`)
+          await applyStartupSystemProxy(
+            {
+              enabled: async () => (await startupPreferences.read()).systemProxy,
+              local: () => localProxy.state(),
+              inspect: async () => {
+                await systemProxy.whenIdle()
+                live()
+                return systemProxy.inspect()
+              },
+              draft: async () => (await systemProxyDraft.read(live)).document,
+              prepare: async (settings) => {
+                await systemProxy.whenIdle()
+                live()
+                return systemProxy.prepare(settings)
+              },
+              execute: async (id) => {
+                await systemProxy.whenIdle()
+                live()
+                return systemProxy.execute(id)
+              },
+              cancel: systemProxy.cancel
+            },
+            live
+          ).catch(() => {})
+          return true
+        }
+      } catch (error) {
+        void mainWindowLogger.warn(
+          `Relay localProxy auto-recovery (${reason}) failed: ${error instanceof Error ? error.message : String(error)}`
+        )
+      }
+      await restoreSystemProxyIfOwnedDead()
+      return false
+    }
+    triggerUnexpectedLocalProxyRecovery = (): void => {
+      const nowMs = Date.now()
+      if (
+        unexpectedExitRecoveryPending ||
+        nowMs - lastUnexpectedExitAttemptAt < 15000 ||
+        coreLifecycle.state().phase === 'asleep' ||
+        automaticUninstallRequested ||
+        quitAfterRestore ||
+        shellQuitting ||
+        tunSession.state().owned ||
+        tunHandoff.isBusy()
+      )
+        return
+      unexpectedExitRecoveryPending = true
+      lastUnexpectedExitAttemptAt = nowMs
+      setTimeout(() => {
+        void restartDeadLocalProxy('unexpected-exit').finally(() => {
+          unexpectedExitRecoveryPending = false
+        })
+      }, 1500)
+    }
     const coreLifecycle = createCoreLifecycle({
       invalidate: () => {
         core.invalidatePending()
         localProxy.invalidatePending()
-        tunSession.invalidatePending()
+        tunSession.cancelPendingPreparation()
         completeConfiguration.cancel()
         profileRuntime.clear()
         coreRecordRecovery.clear()
@@ -1972,8 +2185,18 @@ app
         if (state.traffic === 'inactive') return 'unexpectedExit'
         return (await localProxy.inspectLive()) ? 'running' : 'unconfirmed'
       },
+      settleAfterResume: async () => {
+        if (!localProxy.state().owned && !tunSession.state().owned) return
+        await new Promise((resolve) => setTimeout(resolve, 2000))
+      },
+      onAwakeHealthy: async () => {
+        await localProxy.closeAllConnections().catch(() => {})
+        if (!systemProxy.isBusy()) void systemProxy.inspect().catch(() => {})
+      },
+      onAwakeDeadProxy: () => restartDeadLocalProxy('resume'),
       notify: notifyClash
     })
+    let lastUnlockFlushAt = 0
     const onSuspend = (): void => {
       invalidateSubStoreNetwork()
       isolatedProbes?.invalidate()
@@ -1981,12 +2204,34 @@ app
       void coreLifecycle.suspend()
     }
     const onResume = (): void => {
+      invalidateTunHelperCache()
       void coreLifecycle.resume()
       webdavBackupScheduler.resume()
-      if (tunSession.state().owned) void tunSession.inspect().catch(() => {})
+      if (tunSession.state().owned) {
+        setTimeout(() => {
+          if (tunSession.state().owned) void tunSession.inspect().catch(() => {})
+        }, 2000)
+      }
+    }
+    const onUnlockScreen = (): void => {
+      const nowMs = Date.now()
+      if (nowMs - lastUnlockFlushAt < 10000) return
+      lastUnlockFlushAt = nowMs
+      if (coreLifecycle.state().phase === 'awake' && localProxy.state().owned) {
+        void localProxy.closeAllConnections().catch(() => {})
+        if (!systemProxy.isBusy()) void systemProxy.inspect().catch(() => {})
+      }
+    }
+    const onSystemShutdown = (): void => {
+      if (shellQuitting) return
+      ++startupLifecycleEpoch
+      restartCoordinator?.ordinaryQuit()
+      app.quit()
     }
     powerMonitor.on('suspend', onSuspend)
     powerMonitor.on('resume', onResume)
+    powerMonitor.on('unlock-screen', onUnlockScreen)
+    powerMonitor.on('shutdown', onSystemShutdown)
     const coreSelection = createCoreSelectionService({
       profiles: profileStore,
       read: () => readCoreSelectionNative(nativePath(), stateContext()),
@@ -5067,6 +5312,8 @@ app
       'relayLocalProxyReloadPrepare',
       'relayLocalProxyReload',
       'relayDedicatedInspect',
+      'relayClaudeDesktopStatus',
+      'relayClaudeDesktopLaunch',
       'relayIsolatedProbeTargets',
       'relayIsolatedProbePrepare',
       'relayIsolatedProbeRun',
@@ -6636,6 +6883,15 @@ app
       // First paint also persists the sidebar layout. Let presentation preferences
       // and read-only inventories settle; network/configuration writes still reject.
       let waited = false
+      if (isolatedProbes) {
+        await isolatedProbes.whenStartupReady()
+        current()
+        if (isolatedProbes.isBlocking() && isolatedProbes.state().canCleanup) {
+          waited = true
+          await isolatedProbes.autoArchiveStaleOwners()
+          current()
+        }
+      }
       while (
         uiPreferences.isBusy() ||
         profiles.isReading() ||
@@ -6824,6 +7080,64 @@ app
       )
         throw new Error('Claude Code 端口参数无效。')
       return aiClients.inspect(request)
+    })
+    const liveDedicatedForClaude = async (): Promise<
+      { httpPort: number; socksPort?: number } | undefined
+    > => {
+      try {
+        const binding = await aiClients.ownedBrowserBinding()
+        return {
+          httpPort: binding.httpPort,
+          ...(binding.socksPort !== undefined ? { socksPort: binding.socksPort } : {})
+        }
+      } catch {
+        // Also support active TUN sessions that host the same fixed-node dedicated listeners.
+        const tun = tunSession.state()
+        if (!tun.owned || tun.phase !== 'active') return undefined
+        try {
+          const saved = (await localProxyPlanStore.read(() => {})).document.dedicated
+          if (!saved?.httpPort) return undefined
+          await verifyProxyTarget({ host: '127.0.0.1', port: saved.httpPort })
+          const socksUp = saved.socksPort
+            ? await verifyProxyTarget({ host: '127.0.0.1', port: saved.socksPort })
+                .then(() => true)
+                .catch(() => false)
+            : false
+          return {
+            httpPort: saved.httpPort,
+            ...(socksUp && saved.socksPort ? { socksPort: saved.socksPort } : {})
+          }
+        } catch {
+          return undefined
+        }
+      }
+    }
+    ipcMain.handle('relayClaudeDesktopStatus', async (event, input: unknown) => {
+      trusted(event)
+      if (input !== undefined) throw new Error('Claude 防直连状态查询不接受参数。')
+      const live = await liveDedicatedForClaude()
+      const fallback = live
+        ? live
+        : await localProxyPlanStore
+            .read(() => {})
+            .then((record) => record.document.dedicated)
+            .catch(() => undefined)
+      return claudeDesktopStatusNative(nativePath(), stateContext(), {
+        ...(fallback?.httpPort ? { httpPort: fallback.httpPort } : {}),
+        ...(fallback?.socksPort ? { socksPort: fallback.socksPort } : {})
+      })
+    })
+    ipcMain.handle('relayClaudeDesktopLaunch', async (event, input: unknown) => {
+      trusted(event)
+      if (input !== undefined) throw new Error('Claude 安全启动不接受外部参数。')
+      if (automaticUninstallRequested || quitAfterRestore || shellQuitting)
+        throw new Error('Relay 正在退出，未启动 Claude。')
+      const live = await liveDedicatedForClaude()
+      if (!live)
+        throw new Error(
+          'Relay 固定节点专用监听未运行；请先在“本地代理”开启 AI 专用监听并启动核心（普通或 TUN 模式均可），再安全启动 Claude（断网不直连）。'
+        )
+      return claudeDesktopLaunchNative(nativePath(), stateContext(), live)
     })
     const historyService = trafficHistory
     if (!historyService) throw new Error('历史服务尚未初始化。')
@@ -7077,13 +7391,16 @@ app
         throw new Error('请先结束当前核心、桌面或配置操作。')
       const isRuleAction = action.action === 'rules' || action.action === 'rule'
       const pageContext =
-        isRuleAction || action.action === 'start' ? runtimeGistContext(!startupContext) : undefined
-      const assertContext = pageContext
-        ? (): void => {
-            pageContext()
-            startupContext?.()
-          }
-        : undefined
+        isRuleAction || (action.action === 'start' && !startupContext)
+          ? runtimeGistContext(true)
+          : undefined
+      const assertContext =
+        pageContext || startupContext
+          ? (): void => {
+              pageContext?.()
+              startupContext?.()
+            }
+          : undefined
       if (assertContext) {
         requireCompleteIdle()
         assertContext()
@@ -7114,6 +7431,7 @@ app
     })
     profileStartup = createProfileStartup({
       waitForPorts: waitForTunPlanPorts,
+      recoverStaleRecord: recoverStaleCoreRecord,
       onStarted: (current) =>
         applyStartupSystemProxy(
           {
@@ -7125,8 +7443,16 @@ app
               return systemProxy.inspect()
             },
             draft: async () => (await systemProxyDraft.read(current)).document,
-            prepare: systemProxy.prepare,
-            execute: systemProxy.execute,
+            prepare: async (settings) => {
+              await systemProxy.whenIdle()
+              current()
+              return systemProxy.prepare(settings)
+            },
+            execute: async (id) => {
+              await systemProxy.whenIdle()
+              current()
+              return systemProxy.execute(id)
+            },
             cancel: systemProxy.cancel
           },
           current
@@ -7138,7 +7464,7 @@ app
         return coreSelection.readPreferred()
       },
       state: () => localProxy.state(),
-      context: coreOwnerIntent,
+      context: backgroundStartupContext,
       waitForInventory: waitForProfileInventory,
       selectOnClick: async (current) => {
         const selected = await coreSelection.readPreferred()
@@ -8074,7 +8400,7 @@ app
       if (!restartCoordinator?.isFinalQuitInProgress()) restartCoordinator?.quitCancelled()
       onlineThemes?.cancel()
       ++backupRendererEpoch
-      invalidateSimpleRenderer(startupContentReady || startupRequested)
+      invalidateSimpleRenderer(false)
       tunSession.invalidateRules()
       tunSession.invalidateInteractiveResources()
       geoOrigins.cancelInteractive()
@@ -8128,7 +8454,7 @@ app
       if (!shellQuitting && !internalFinal) {
         event.preventDefault()
         invalidateRendererEpochs()
-        invalidateSimpleRenderer()
+        invalidateSimpleRenderer(false)
         tunSession.invalidateRules()
         tunSession.invalidateInteractiveResources()
         geoOrigins.cancelInteractive()
@@ -8270,11 +8596,11 @@ app
         automaticUninstallRequested ||
         startupRequested ||
         !startupContentReady ||
-        startupWindow.isDestroyed() ||
-        !startupWindow.isVisible()
+        startupWindow.isDestroyed()
       )
         return
       startupRequested = true
+      void sweepOrphanedCoreTempDirs().catch(() => {})
       void profileStartup?.run().then((status) => {
         if (status === 'failed')
           void mainWindowLogger.warn(

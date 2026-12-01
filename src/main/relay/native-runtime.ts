@@ -1,4 +1,4 @@
-import { constants } from 'fs'
+import { constants, type BigIntStats } from 'fs'
 import { link, lstat, open, realpath, unlink } from 'fs/promises'
 import { randomUUID } from 'crypto'
 import { basename, join } from 'path'
@@ -7,11 +7,31 @@ import { readBinaryResource, resourceHash } from './resources/source'
 import { SubscriptionFiles } from './subscriptions/private-files'
 
 type Identity = Awaited<ReturnType<typeof lstat>>
+type BigIntIdentity = BigIntStats
 const pending = new Map<string, Promise<string>>()
+const verifiedRuntimeCache = new Map<
+  string,
+  { sourceStat: BigIntIdentity; targetStat: BigIntIdentity; target: string }
+>()
+const RUNTIME_STAT_STABILITY_NS = 2_000_000_000n
 
 function sameFile(a: Identity, b: Identity): boolean {
   return ['dev', 'ino', 'size', 'mode', 'uid', 'nlink', 'mtimeMs', 'ctimeMs'].every(
     (key) => a[key as keyof Identity] === b[key as keyof Identity]
+  )
+}
+
+function sameBigIntFile(a: BigIntIdentity, b: BigIntIdentity): boolean {
+  return (
+    a.dev === b.dev &&
+    a.ino === b.ino &&
+    a.size === b.size &&
+    a.mode === b.mode &&
+    a.uid === b.uid &&
+    a.gid === b.gid &&
+    a.nlink === b.nlink &&
+    a.mtimeNs === b.mtimeNs &&
+    a.ctimeNs === b.ctimeNs
   )
 }
 
@@ -51,6 +71,31 @@ export function nativeRuntimeExecutable(
 
 async function deploy(source: string, context: RelayStateContext): Promise<string> {
   if (basename(source) !== 'RelayNative') throw new Error('只接受固定原生资源名称。')
+  const cacheKey = JSON.stringify([source, context.home, context.stateRoot])
+  const cached = verifiedRuntimeCache.get(cacheKey)
+  if (cached) {
+    try {
+      const nowNs = BigInt(Date.now()) * 1_000_000n
+      const [srcStat, tgtStat, srcReal, tgtReal] = await Promise.all([
+        lstat(source, { bigint: true }),
+        lstat(cached.target, { bigint: true }),
+        realpath(source),
+        realpath(cached.target)
+      ])
+      if (
+        srcReal === source &&
+        tgtReal === cached.target &&
+        nowNs - srcStat.ctimeNs > RUNTIME_STAT_STABILITY_NS &&
+        nowNs - tgtStat.ctimeNs > RUNTIME_STAT_STABILITY_NS &&
+        sameBigIntFile(cached.sourceStat, srcStat) &&
+        sameBigIntFile(cached.targetStat, tgtStat)
+      )
+        return cached.target
+    } catch {
+      // Fall through to full verification and deployment.
+    }
+    verifiedRuntimeCache.delete(cacheKey)
+  }
   const files = new SubscriptionFiles(context),
     bytes = await executableBytes(source, false),
     digest = resourceHash(bytes),
@@ -74,6 +119,16 @@ async function deploy(source: string, context: RelayStateContext): Promise<strin
     if (resourceHash(await executableBytes(source, false)) !== digest)
       throw new Error('原生资源在部署期间变化；未执行。')
     await directories()
+    try {
+      const [sourceStat, targetStat] = await Promise.all([
+        lstat(source, { bigint: true }),
+        lstat(target, { bigint: true })
+      ])
+      if (verifiedRuntimeCache.size >= 16) verifiedRuntimeCache.clear()
+      verifiedRuntimeCache.set(cacheKey, { sourceStat, targetStat, target })
+    } catch {
+      // Best-effort stat cache only.
+    }
     return target
   }
 

@@ -25,6 +25,7 @@ export function createProfileStartup(adapters: {
   context(): () => void
   waitForPorts?(plan: LocalProxyPlan, current: () => void): Promise<boolean>
   waitForInventory?(current: () => void): Promise<boolean>
+  recoverStaleRecord?(plan: LocalProxyPlan, current: () => void): Promise<boolean>
   prepare(
     input: Pick<
       ReturnType<typeof localProxyPrepare>,
@@ -107,15 +108,40 @@ export function createProfileStartup(adapters: {
           } while (await adapters.waitForInventory?.(current))
           current()
         }
-        const prepare = () =>
-          adapters.prepare({
-            profile: selection,
-            ...startupPlan.document,
-            lifetime: 'main'
-          })
+        const prepare = async () => {
+          for (let attempt = 0; ; attempt++) {
+            try {
+              return await adapters.prepare({
+                profile: selection,
+                ...startupPlan.document,
+                lifetime: 'main'
+              })
+            } catch (error) {
+              const message = error instanceof Error ? error.message : ''
+              const transientBusy =
+                message.includes('尚未结束') || message.includes('请先取消并结束独立探测')
+              if (attempt >= 2 || !transientBusy) throw error
+              current()
+              await adapters.waitForInventory?.(current)
+              await new Promise((resolve) => setTimeout(resolve, 150))
+              current()
+            }
+          }
+        }
         let plan = await prepare()
         prepared = plan.canStart
         current()
+        if (!plan.canStart && plan.hasRecord === true && adapters.recoverStaleRecord) {
+          const recovered = await adapters.recoverStaleRecord(startupPlan.document, current)
+          current()
+          if (recovered) {
+            await recheckBeforeMutation()
+            current()
+            plan = await prepare()
+            prepared = plan.canStart
+            current()
+          }
+        }
         if (!plan.canStart && plan.hasRecord === false && adapters.waitForPorts) {
           // A clean TUN quit can leave privileged TCP connections in TIME_WAIT.
           const currentOwner = (): void => {

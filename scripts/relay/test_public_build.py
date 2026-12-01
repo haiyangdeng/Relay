@@ -54,7 +54,7 @@ class PublicBuildTests(unittest.TestCase):
             receipt = json.loads(result.stdout)
             self.assertFalse(receipt['executed'])
             self.assertTrue(receipt['sourcePinsVerified'])
-            self.assertEqual(receipt['version'], '1.0.0')
+            self.assertEqual(receipt['version'], '1.1.0')
         self.assertEqual(before, [p.exists() for p in [build.WORK, build.RESOURCE, build.ROOT / 'release']])
 
     def test_no_execute_is_safe_default(self):

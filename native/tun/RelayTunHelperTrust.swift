@@ -16,7 +16,7 @@ struct RelayTunManagedInstallation {
     static let cores = ["arm64": root + "/Core/darwin-arm64/mihomo", "x86_64": root + "/Core/darwin-x64/mihomo"]
     enum CoreProfile { case official, localGeodata }
     static let localGeodataPins = [
-        "arm64": ("6c211be8a99257e980ed6a69d7eb4c2cae12946eebcd2b7fd4a2e6b7aebfcbbe", 79397776),
+        "arm64": ("a7dcd3ffe59be033ed1b4000a4ae90acdf2ab41450536e02445692ea124195c2", 79861968),
         "x86_64": ("bd9f2b38256b05b643f6a33273669b4df2c2b32b5a25db0b8db41a0a0199bc3b", 85466544)]
     static var architecture: String {
         #if arch(arm64)
@@ -61,8 +61,10 @@ struct RelayTunManagedInstallation {
             let fixed = Self.pins(profile)[architecture]!
             guard let item = cores[architecture] as? [String: Any], Set(item.keys) == ["sha256", "size"],
                   item["sha256"] as? String == fixed.0, RelayTunStrictJSON.integer(item["size"]) == fixed.1 else { throw RelayTunHelperFailure.invalidManifest }
-            let core = try RelayTunHelperTrust.managedFile(Self.cores[architecture]!, limit: 134217728, contents: false, setuidCore: true)
-            guard core.sha256 == fixed.0, core.size == fixed.1 else { throw RelayTunHelperFailure.changedResource }
+            if architecture == Self.architecture {
+                let core = try RelayTunHelperTrust.managedFile(Self.cores[architecture]!, limit: 134217728, contents: false, setuidCore: true)
+                guard core.sha256 == fixed.0, core.size == fixed.1 else { throw RelayTunHelperFailure.changedResource }
+            }
         }
         let lock = try RelayTunHelperTrust.managedFile(lockPath, limit: 64, contents: true)
         guard lock.mode == 0o644, lock.data == lockBytes else { throw RelayTunHelperFailure.unsafeInstallation }
@@ -274,18 +276,45 @@ enum RelayTunHelperTrust {
         guard fstat(descriptor, &before) == 0, before.st_uid == 0, before.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), before.st_nlink == 1,
               (setuidCore ? before.st_mode & 0o7777 == 0o4755 : before.st_mode & 0o7022 == 0),
               before.st_size > 0, before.st_size <= limit else { throw RelayTunHelperFailure.unsafeInstallation }
-        var hasher = SHA256(), data = Data(), total = 0, buffer = [UInt8](repeating: 0, count: 65536)
+        let cacheKey = "\(path)\0\(setuidCore ? "1" : "0")"
+        if !contents {
+            let nowSec = Int(time(nil))
+            fileCacheLock.lock()
+            let cached = verifiedFileCache[cacheKey]
+            fileCacheLock.unlock()
+            if let cached, nowSec - before.st_ctimespec.tv_sec >= 2, same(cached.info, before),
+               fstatat(directory, parts.last!, &linked, AT_SYMLINK_NOFOLLOW) == 0, same(before, linked) {
+                return cached.file
+            }
+        }
+        var hasher = SHA256(), data = Data(), total = 0
+        if contents { data.reserveCapacity(Int(before.st_size)) }
+        let chunkSize = min(Int(before.st_size), 1048576)
+        var buffer = [UInt8](repeating: 0, count: max(chunkSize, 4096))
         while true {
             let count = Darwin.read(descriptor, &buffer, buffer.count)
             if count < 0 && errno == EINTR { continue }
             guard count >= 0 else { throw RelayTunHelperFailure.changedResource }
             if count == 0 { break }; total += count
             guard total <= limit else { throw RelayTunHelperFailure.changedResource }
-            let bytes = Data(buffer.prefix(count)); hasher.update(data: bytes); if contents { data.append(bytes) }
+            buffer.withUnsafeBytes { raw in
+                hasher.update(bufferPointer: UnsafeRawBufferPointer(rebasing: raw.prefix(count)))
+            }
+            if contents { data.append(buffer, count: count) }
         }
         guard total == before.st_size, fstat(descriptor, &after) == 0, fstatat(directory, parts.last!, &linked, AT_SYMLINK_NOFOLLOW) == 0, same(before, after), same(before, linked) else { throw RelayTunHelperFailure.changedResource }
-        return RelayTunTrustedFile(data: contents ? data : nil, sha256: hasher.finalize().map { String(format: "%02x", $0) }.joined(), size: total, owner: before.st_uid, mode: before.st_mode & 0o7777, plainParents: true, stable: true, regular: true, links: before.st_nlink)
+        let result = RelayTunTrustedFile(data: contents ? data : nil, sha256: hasher.finalize().map { String(format: "%02x", $0) }.joined(), size: total, owner: before.st_uid, mode: before.st_mode & 0o7777, plainParents: true, stable: true, regular: true, links: before.st_nlink)
+        if !contents {
+            fileCacheLock.lock()
+            if verifiedFileCache.count >= 32 { verifiedFileCache.removeAll() }
+            verifiedFileCache[cacheKey] = (before, result)
+            fileCacheLock.unlock()
+        }
+        return result
     }
+    private static let fileCacheLock = NSLock()
+    private static var verifiedFileCache: [String: (info: stat, file: RelayTunTrustedFile)] = [:]
+    private static var verifiedSignatureCache: [String: stat] = [:]
     private static func checked(_ file: RelayTunTrustedFile, manifest: Bool) throws {
         guard file.owner == 0, file.plainParents, file.stable, file.regular, file.links == 1, file.mode & 0o7022 == 0, manifest ? file.mode == 0o644 : file.mode & 0o555 == 0o555 else { throw RelayTunHelperFailure.unsafeInstallation }
     }
@@ -363,18 +392,33 @@ enum RelayTunHelperTrust {
         return sha
     }
     static func verifySignature(_ path: String, _ pin: RelayTunCodePin) throws {
-        for arch in ["arm64", "x86_64"] {
-            var staticCode: SecStaticCode?, copied: CFDictionary?
-            guard SecStaticCodeCreateWithPathAndAttributes(URL(fileURLWithPath: path) as CFURL, [], [kSecCodeAttributeArchitecture: arch] as CFDictionary, &staticCode) == errSecSuccess, let code = staticCode, SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate).union(.noNetworkAccess), nil) == errSecSuccess, SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &copied) == errSecSuccess, let info = copied as? [String: Any], let cdhash = info[kSecCodeInfoUnique as String] as? Data, cdhash.map({ String(format: "%02x", $0) }).joined() == pin.cdhashes[arch], let flags = info[kSecCodeInfoFlags as String] as? NSNumber, flags.uint32Value & 0x10000 != 0 else { throw RelayTunHelperFailure.invalidSignature }
-            let entitlements = info[kSecCodeInfoEntitlementsDict as String] as? [String: Any] ?? [:]
-            for key in ["com.apple.security.get-task-allow", "com.apple.security.cs.disable-library-validation", "com.apple.security.cs.allow-dyld-environment-variables", "com.apple.security.cs.allow-unsigned-executable-memory"] {
-                if let raw = entitlements[key], !(raw is NSNull) {
-                    guard let value = raw as? NSNumber, CFGetTypeID(value) == CFBooleanGetTypeID(), !value.boolValue else { throw RelayTunHelperFailure.invalidSignature }
-                }
+        let hostArch = RelayTunManagedInstallation.architecture
+        let sigKey = "\(path)\0\(hostArch)\0\(pin.sha256)\0\(pin.cdhashes[hostArch] ?? "")"
+        var current = stat()
+        if lstat(path, &current) == 0, current.st_uid == 0, current.st_nlink == 1,
+           Int(time(nil)) - current.st_ctimespec.tv_sec >= 2 {
+            fileCacheLock.lock()
+            let cached = verifiedSignatureCache[sigKey]
+            fileCacheLock.unlock()
+            if let cached, same(cached, current) { return }
+        }
+        var staticCode: SecStaticCode?, copied: CFDictionary?
+        guard SecStaticCodeCreateWithPathAndAttributes(URL(fileURLWithPath: path) as CFURL, [], [kSecCodeAttributeArchitecture: hostArch] as CFDictionary, &staticCode) == errSecSuccess, let code = staticCode, SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate).union(.noNetworkAccess), nil) == errSecSuccess, SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &copied) == errSecSuccess, let info = copied as? [String: Any], let cdhash = info[kSecCodeInfoUnique as String] as? Data, cdhash.map({ String(format: "%02x", $0) }).joined() == pin.cdhashes[hostArch], let flags = info[kSecCodeInfoFlags as String] as? NSNumber, flags.uint32Value & 0x10000 != 0 else { throw RelayTunHelperFailure.invalidSignature }
+        let entitlements = info[kSecCodeInfoEntitlementsDict as String] as? [String: Any] ?? [:]
+        for key in ["com.apple.security.get-task-allow", "com.apple.security.cs.disable-library-validation", "com.apple.security.cs.allow-dyld-environment-variables", "com.apple.security.cs.allow-unsigned-executable-memory"] {
+            if let raw = entitlements[key], !(raw is NSNull) {
+                guard let value = raw as? NSNumber, CFGetTypeID(value) == CFBooleanGetTypeID(), !value.boolValue else { throw RelayTunHelperFailure.invalidSignature }
             }
         }
         var requirement: SecRequirement?
         guard SecRequirementCreateWithString(pin.requirement as CFString, [], &requirement) == errSecSuccess else { throw RelayTunHelperFailure.invalidSignature }
+        var verifiedStat = stat()
+        if lstat(path, &verifiedStat) == 0, verifiedStat.st_uid == 0, verifiedStat.st_nlink == 1 {
+            fileCacheLock.lock()
+            if verifiedSignatureCache.count >= 32 { verifiedSignatureCache.removeAll() }
+            verifiedSignatureCache[sigKey] = verifiedStat
+            fileCacheLock.unlock()
+        }
     }
     #if RELAY_TUN_HELPER_TESTS
     /// Compiled only into the isolated self-test executable, never the daemon.

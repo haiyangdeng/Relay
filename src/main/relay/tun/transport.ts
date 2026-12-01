@@ -130,7 +130,9 @@ export async function prepareTunDiagnostics(sessionId = 'app-start'): Promise<vo
       try {
         const info = await file.stat()
         if (!info.isFile() || info.uid !== process.getuid?.() || info.nlink !== 1) continue
-        const tail = Buffer.alloc(Math.min(8192, info.size))
+        // Concurrent startup logging (core, probes, system proxy) can append
+        // well over 8 KiB between our marker write and this read-back.
+        const tail = Buffer.alloc(Math.min(262144, info.size))
         const { bytesRead } = await file.read(tail, 0, tail.length, info.size - tail.length)
         if (
           tail

@@ -8,6 +8,9 @@ export function createCoreLifecycle(adapters: {
   resumeScheduling(): void
   observeCore(): Promise<OwnedCoreObservation>
   observeProxy(): Promise<OwnedCoreObservation>
+  settleAfterResume?(): Promise<void>
+  onAwakeHealthy?(localProxy: OwnedCoreObservation): Promise<void>
+  onAwakeDeadProxy?(): Promise<boolean>
   notify(): void
 }) {
   let state: CoreLifecycleState = {
@@ -38,19 +41,23 @@ export function createCoreLifecycle(adapters: {
     })
     return tail
   }
-  const verify = (): Promise<void> => {
+  const verify = (fromResume = false): Promise<void> => {
     const generation = ++state.generation
     state = {
       ...state,
       phase: 'checking',
       observed: false,
-      warnings: ['仅复核本次持有的核心与私有接口；不会自动重启、热载或修改系统网络。']
+      warnings: ['正在复核本次持有的核心与私有接口。']
     }
     publish()
     return enqueue(async () => {
       if (closed || state.generation !== generation) return
       await adapters.pauseScheduling()
       if (closed || state.generation !== generation) return
+      if (fromResume && adapters.settleAfterResume) {
+        await adapters.settleAfterResume()
+        if (closed || state.generation !== generation) return
+      }
       const observations = await Promise.allSettled([
         adapters.observeCore(),
         adapters.observeProxy()
@@ -59,6 +66,27 @@ export function createCoreLifecycle(adapters: {
       const values = observations.map<OwnedCoreObservation>((result) =>
         result.status === 'fulfilled' ? result.value : 'unconfirmed'
       )
+      if (
+        fromResume &&
+        (values[1] === 'unexpectedExit' || values[1] === 'unconfirmed') &&
+        adapters.onAwakeDeadProxy
+      ) {
+        try {
+          const recovered = await adapters.onAwakeDeadProxy()
+          if (closed || state.generation !== generation) return
+          if (recovered) values[1] = 'running'
+        } catch {
+          // Recovery failed; keep attention state below.
+        }
+      }
+      if (fromResume && values[1] === 'running' && adapters.onAwakeHealthy) {
+        try {
+          await adapters.onAwakeHealthy(values[1])
+        } catch {
+          // Best-effort post-wake flush/refresh; do not poison healthy core status.
+        }
+        if (closed || state.generation !== generation) return
+      }
       const attention = values.some(
         (value) => value === 'unexpectedExit' || value === 'unconfirmed'
       )
@@ -96,11 +124,11 @@ export function createCoreLifecycle(adapters: {
     },
     resume(): Promise<void> {
       if (closed || state.phase !== 'asleep') return tail
-      return verify()
+      return verify(true)
     },
     recheck(): Promise<void> {
       if (closed || state.phase === 'checking' || state.phase === 'asleep') return tail
-      return verify()
+      return verify(false)
     },
     cancelClose(): void {
       if (!closed) return

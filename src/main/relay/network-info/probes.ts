@@ -102,18 +102,30 @@ export function createIsolatedProbes(adapters: {
     return true
   }
   const fresh = (p: NonNullable<typeof proof>): boolean => {
-    const wall = Date.now(),
-      mono = performance.now()
-    return (
-      p.generation === generation &&
-      wall >= p.at &&
-      mono >= p.mono &&
-      wall - p.at < 60000 &&
-      mono - p.mono < 60000
-    )
+    const mono = performance.now()
+    return p.generation === generation && mono >= p.mono && mono - p.mono < 60000
   }
   return {
     state,
+    whenStartupReady: (): Promise<void> => startup,
+    async autoArchiveStaleOwners(): Promise<boolean> {
+      await startup
+      if (pending || cleanup || !owners?.canArchive) return false
+      pending = true
+      try {
+        await refreshOwners()
+        const prepared = owners
+        if (!prepared?.canArchive) return false
+        await archiveProbeWorkspaces(adapters.context, prepared, () => {})
+        await refreshOwners()
+        return !ownersBlocked()
+      } catch {
+        return false
+      } finally {
+        pending = false
+        waiters.splice(0).forEach((resolve) => resolve())
+      }
+    },
     async refreshState() {
       await startup
       if (!pending && !cleanup) await refreshOwners()
@@ -175,7 +187,6 @@ export function createIsolatedProbes(adapters: {
         active = entry
         let wall = 0,
           tick = 0,
-          lastWall = 0,
           lastTick = 0,
           budgetStarted = false,
           cleanupAttempted = false,
@@ -192,13 +203,11 @@ export function createIsolatedProbes(adapters: {
               !Number.isFinite(mono) ||
               !Number.isSafeInteger(wall) ||
               !Number.isFinite(tick) ||
-              now < lastWall ||
               mono < lastTick ||
               now - wall >= 90000 ||
               mono - tick >= 90000
             )
               throw new Error('独立探测预算已结束。')
-            lastWall = now
             lastTick = mono
           }
         }
@@ -216,7 +225,7 @@ export function createIsolatedProbes(adapters: {
             }
           current()
           if (!fresh(prepared)) throw new Error('确认期间探测凭据过期。')
-          wall = lastWall = Date.now()
+          wall = Date.now()
           tick = lastTick = performance.now()
           budgetStarted = true
           current()
@@ -304,6 +313,7 @@ export function createIsolatedProbes(adapters: {
               ...(runtime.failures.has(name) ? { error: runtime.failures.get(name) } : {})
             }))
             let next = 0
+            await independent()
             const worker = async (): Promise<void> => {
               while (next < runtime.nodes.length) {
                 current()
@@ -312,7 +322,6 @@ export function createIsolatedProbes(adapters: {
                 if (runtime.failures.has(node)) continue
                 let milliseconds: number | null = null
                 try {
-                  await independent()
                   const value = await runtime.delay(
                     node,
                     prepared.request.delay?.url ?? probeDelayURL
@@ -322,13 +331,13 @@ export function createIsolatedProbes(adapters: {
                 } catch {
                   current()
                 }
-                await independent()
                 result.measurements[index] = { name: node, milliseconds }
               }
             }
             const workers = await Promise.allSettled(
               Array.from({ length: Math.min(probeConcurrency, runtime.nodes.length) }, worker)
             )
+            await independent()
             const failed = workers.find((result) => result.status === 'rejected')
             if (failed?.status === 'rejected') throw failed.reason
           }

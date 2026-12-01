@@ -19,9 +19,13 @@ export let platform: NodeJS.Platform
 export let version: string
 
 export async function init(): Promise<void> {
-  platform = await getPlatform()
-  version = await getVersion()
-  await initializeI18n()
+  const [resolvedPlatform, resolvedVersion] = await Promise.all([
+    getPlatform(),
+    getVersion(),
+    initializeI18n()
+  ])
+  platform = resolvedPlatform
+  version = resolvedVersion
 }
 
 // React error boundaries cannot catch a rejected bootstrap promise. Keep the

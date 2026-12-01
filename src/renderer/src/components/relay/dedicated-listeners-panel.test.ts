@@ -1,6 +1,10 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import {
+  validateClaudeDesktopLaunchResult,
+  validateClaudeDesktopStatus
+} from '../../../../shared/relay/ai-clients'
 import { RelayDedicatedListenersPanel } from './dedicated-listeners-panel'
 import { RelayAiClientsPanel } from './ai-clients-panel'
 
@@ -30,7 +34,41 @@ describe('dedicated listener entry points', () => {
       })
     )
     expect(markup).toContain('检查本次监听与客户端关联')
+    expect(markup).toContain('安全启动 Claude 桌面端（断网不直连）')
     expect(markup).not.toContain('已确认属于本次实例')
     expect(markup).not.toContain('将专用HTTP入口填入Code草稿')
+  })
+  it('validates fail-closed Claude Desktop status and launch receipts strictly', () => {
+    const status = validateClaudeDesktopStatus({
+      installed: true,
+      desktopState: 'protected',
+      runningProxyServer: 'socks5://127.0.0.1:17890',
+      expectedProxyServer: 'socks5://127.0.0.1:17890',
+      matchesExpectedProxy: true,
+      failClosedArguments: ['--proxy-server=socks5://127.0.0.1:17890', '--disable-quic'],
+      claudeCode: {
+        exists: true,
+        configuredProxy: 'http://127.0.0.1:17891',
+        allFourMatch: true,
+        pinnedToDedicated: true,
+        noProxySafe: true
+      },
+      warnings: []
+    })
+    expect(status.desktopState).toBe('protected')
+    expect(status.claudeCode.pinnedToDedicated).toBe(true)
+    const launched = validateClaudeDesktopLaunchResult({
+      status: 'launched',
+      proxyServer: 'socks5://127.0.0.1:17890',
+      httpPort: 17891,
+      socksPort: 17890,
+      arguments: ['--proxy-server=socks5://127.0.0.1:17890'],
+      warnings: []
+    })
+    expect(launched.status).toBe('launched')
+    expect(() => validateClaudeDesktopStatus({ desktopState: 'bogus' })).toThrow()
+    expect(() =>
+      validateClaudeDesktopLaunchResult({ status: 'launched', proxyServer: 'x', httpPort: 80 })
+    ).toThrow()
   })
 })

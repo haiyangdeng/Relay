@@ -38,3 +38,124 @@ export interface AiClientAssociation {
   }
   warnings: string[]
 }
+
+export type ClaudeDesktopState =
+  'notInstalled' | 'closed' | 'protected' | 'unprotected' | 'unconfirmed'
+
+export interface ClaudeCodeProtectionAudit {
+  exists: boolean
+  configuredProxy: string | null
+  allFourMatch: boolean
+  pinnedToDedicated: boolean
+  noProxySafe: boolean
+}
+
+export interface ClaudeDesktopProtectionStatus {
+  installed: boolean
+  desktopState: ClaudeDesktopState
+  runningProxyServer: string | null
+  expectedProxyServer: string | null
+  matchesExpectedProxy: boolean
+  failClosedArguments: string[]
+  claudeCode: ClaudeCodeProtectionAudit
+  warnings: string[]
+}
+
+export interface ClaudeDesktopLaunchResult {
+  status: 'launched' | 'activated'
+  proxyServer: string
+  httpPort: number
+  socksPort?: number
+  arguments: string[]
+  warnings: string[]
+}
+
+const DESKTOP_STATES = new Set<ClaudeDesktopState>([
+  'notInstalled',
+  'closed',
+  'protected',
+  'unprotected',
+  'unconfirmed'
+])
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value) || value.some((item) => typeof item !== 'string'))
+    throw new Error('Claude 防直连状态字段无效。')
+  return value as string[]
+}
+
+export function validateClaudeDesktopStatus(raw: unknown): ClaudeDesktopProtectionStatus {
+  if (!isRecord(raw) || !isRecord(raw.claudeCode)) throw new Error('Claude 防直连状态无效。')
+  const state = raw.desktopState
+  if (typeof state !== 'string' || !DESKTOP_STATES.has(state as ClaudeDesktopState))
+    throw new Error('Claude 桌面端状态无效。')
+  if (
+    typeof raw.installed !== 'boolean' ||
+    typeof raw.matchesExpectedProxy !== 'boolean' ||
+    (raw.runningProxyServer !== null &&
+      raw.runningProxyServer !== undefined &&
+      typeof raw.runningProxyServer !== 'string') ||
+    (raw.expectedProxyServer !== null &&
+      raw.expectedProxyServer !== undefined &&
+      typeof raw.expectedProxyServer !== 'string')
+  )
+    throw new Error('Claude 桌面端代理状态无效。')
+  const code = raw.claudeCode
+  if (
+    typeof code.exists !== 'boolean' ||
+    (code.configuredProxy !== null &&
+      code.configuredProxy !== undefined &&
+      typeof code.configuredProxy !== 'string') ||
+    typeof code.allFourMatch !== 'boolean' ||
+    typeof code.pinnedToDedicated !== 'boolean' ||
+    typeof code.noProxySafe !== 'boolean'
+  )
+    throw new Error('Claude Code 审计状态无效。')
+  return {
+    installed: raw.installed,
+    desktopState: state as ClaudeDesktopState,
+    runningProxyServer: (raw.runningProxyServer as string | null | undefined) ?? null,
+    expectedProxyServer: (raw.expectedProxyServer as string | null | undefined) ?? null,
+    matchesExpectedProxy: raw.matchesExpectedProxy,
+    failClosedArguments: stringList(raw.failClosedArguments),
+    claudeCode: {
+      exists: code.exists,
+      configuredProxy: (code.configuredProxy as string | null | undefined) ?? null,
+      allFourMatch: code.allFourMatch,
+      pinnedToDedicated: code.pinnedToDedicated,
+      noProxySafe: code.noProxySafe
+    },
+    warnings: stringList(raw.warnings)
+  }
+}
+
+export function validateClaudeDesktopLaunchResult(raw: unknown): ClaudeDesktopLaunchResult {
+  if (!isRecord(raw)) throw new Error('Claude 安全启动回执无效。')
+  if (
+    (raw.status !== 'launched' && raw.status !== 'activated') ||
+    typeof raw.proxyServer !== 'string' ||
+    typeof raw.httpPort !== 'number' ||
+    !Number.isInteger(raw.httpPort) ||
+    raw.httpPort < 1024 ||
+    raw.httpPort > 65535 ||
+    (raw.socksPort !== undefined &&
+      raw.socksPort !== null &&
+      (typeof raw.socksPort !== 'number' ||
+        !Number.isInteger(raw.socksPort) ||
+        raw.socksPort < 1024 ||
+        raw.socksPort > 65535))
+  )
+    throw new Error('Claude 安全启动回执字段无效。')
+  return {
+    status: raw.status,
+    proxyServer: raw.proxyServer,
+    httpPort: raw.httpPort,
+    ...(typeof raw.socksPort === 'number' ? { socksPort: raw.socksPort } : {}),
+    arguments: stringList(raw.arguments),
+    warnings: stringList(raw.warnings)
+  }
+}

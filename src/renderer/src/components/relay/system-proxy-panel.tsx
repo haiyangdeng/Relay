@@ -191,7 +191,7 @@ export function RelaySystemProxyPanel({
                     readSystemProxyServices() ?? defaultSettings?.serviceIDs
                   )
                 : settings.serviceIDs,
-            bypass: settings.bypass.map((value) => value.trim()).filter(Boolean)
+            bypass: [...new Set(settings.bypass.map((value) => value.trim()).filter(Boolean))]
           },
           invoke,
           (plan) => {
@@ -333,7 +333,7 @@ export function RelaySystemProxyPanel({
         mode: settings.mode,
         host: settings.host,
         socks: settings.socks,
-        bypass: settings.bypass.map((value) => value.trim()).filter(Boolean),
+        bypass: [...new Set(settings.bypass.map((value) => value.trim()).filter(Boolean))],
         excludeSimple: settings.excludeSimple,
         pacScript: settings.pacScript
       })
@@ -579,7 +579,12 @@ export function RelaySystemProxyPanel({
             isDisabled={locked}
             onPress={() =>
               update({
-                bypass: [...new Set([...settings.bypass.filter(Boolean), ...defaultSystemBypass])]
+                bypass: [
+                  ...new Set([
+                    ...settings.bypass.map((value) => value.trim()).filter(Boolean),
+                    ...defaultSystemBypass
+                  ])
+                ]
               })
             }
           >

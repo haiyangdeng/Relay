@@ -297,6 +297,25 @@ enum RelaySystemProxy {
         }
         return currentPorts.isDisjoint(with: targetPorts) ? currentPorts.sorted() : nil
     }
+    // A Relay transaction remains active when every service modified by Relay
+    // still holds its target configuration in the same location, even if
+    // unrelated interfaces (USB Ethernet, iPhone USB, VPNs) appear or change.
+    private static func managedServicesActive(_ current: Snapshot, _ stored: Stored) throws -> Bool {
+        guard stored.phase == "applied", current.location == stored.record.target.location else { return false }
+        let record = stored.record
+        let changed = try changedServiceIDs(record.original, record.target)
+            .union(changedServiceIDs(record.before, record.target))
+        if changed.isEmpty { return try noProxyChanges(record) }
+        for id in changed {
+            guard let live = current.services.first(where: { $0.id == id }),
+                  let expected = record.target.services.first(where: { $0.id == id }),
+                  (live.configuration == nil) == (expected.configuration == nil),
+                  try NSDictionary(dictionary: dictionary(live.configuration)).isEqual(to: dictionary(expected.configuration)) else {
+                return false
+            }
+        }
+        return true
+    }
     private static func report(
         _ current: Snapshot,
         _ stored: Stored?,
@@ -306,20 +325,33 @@ enum RelaySystemProxy {
         readProxyConfigurations: (() throws -> [[String: Any]])? = nil
     ) throws -> Report {
         let canRestore = try restorable(current, stored), active = try stored.map { value in
-            guard value.phase == "applied" else { return false }
-            return try same(current, value.record.target)
+            try managedServicesActive(current, value)
         } ?? false
         let status = status ?? (stored == nil ? "inactive" : active ? "active" : canRestore ? "pending" : "conflict")
+        var cachedConfigurationsResult: Result<[[String: Any]], Error>?
+        let sharedReadProxyConfigurations: (() throws -> [[String: Any]])? = readProxyConfigurations.map { reader in
+            {
+                if let cached = cachedConfigurationsResult { return try cached.get() }
+                do {
+                    let values = try reader()
+                    cachedConfigurationsResult = .success(values)
+                    return values
+                } catch {
+                    cachedConfigurationsResult = .failure(error)
+                    throw error
+                }
+            }
+        }
         let detachedPorts: [Int]?
-        if let stored, let readProxyConfigurations {
-            detachedPorts = try? detachedProxyPorts(current, stored, canRestore: canRestore, readProxyConfigurations: readProxyConfigurations)
+        if let stored, let sharedReadProxyConfigurations {
+            detachedPorts = try? detachedProxyPorts(current, stored, canRestore: canRestore, readProxyConfigurations: sharedReadProxyConfigurations)
         } else {
             detachedPorts = nil
         }
         var currentPorts: [Int]?, currentLoopbackPorts: [Int]?, currentPacHashes: [String]?
-        if let readProxyConfigurations {
+        if let sharedReadProxyConfigurations {
             do {
-                let values = try readProxyConfigurations()
+                let values = try sharedReadProxyConfigurations()
                 guard !values.isEmpty else { throw AssistantError("系统代理引用范围不可确认。") }
                 var ports: Set<Int> = [], localPorts: Set<Int> = [], hashes: Set<String> = []
                 for value in values {
@@ -359,7 +391,7 @@ enum RelaySystemProxy {
             if input.action == "prepare" {
                 guard let settings = input.settings else { throw AssistantError("需要系统代理参数。") }
                 _ = try desired(current, settings)
-                let ready = try stored == nil || (stored?.phase == "applied" && same(current, stored!.record.target))
+                let ready = try stored == nil || managedServicesActive(current, stored!)
                 return try report(current, stored, apply: ready)
             }
             return try report(current, stored, readProxyConfigurations: input.action == "inspect" ? environment.readProxyConfigurations : nil)
@@ -418,7 +450,7 @@ enum RelaySystemProxy {
                 return try report(environment.read(), load(root), "uncertain", warnings: failureWarnings + ["恢复结果未确认，保留原始证据；不重试、不清空系统代理或停止核心。"])
             }
             guard let settings = input.settings else { throw AssistantError("需要系统代理参数。") }
-            guard try stored == nil || (stored?.phase == "applied" && same(before, stored!.record.target)) else { throw AssistantError("请先处理尚未恢复或已被其他程序修改的系统代理事务。") }
+            guard try stored == nil || managedServicesActive(before, stored!) else { throw AssistantError("请先处理尚未恢复或已被其他程序修改的系统代理事务。") }
             let target = try desired(before, settings), record = Record(version: 1, id: UUID().uuidString.lowercased(), parent: stored?.record.id, original: stored?.record.original ?? before, before: before, target: target)
             try activate(record); try phase(record.id, "committing")
             var failureWarnings: [String] = []

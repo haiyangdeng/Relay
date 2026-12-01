@@ -81,6 +81,9 @@ export class LocalProxyPlanStore {
   isBusy(): boolean {
     return this.pending
   }
+  isMutating(): boolean {
+    return this.pending && this.reading === undefined
+  }
   isReading(): boolean {
     return this.reading !== undefined
   }

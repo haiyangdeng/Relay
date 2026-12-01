@@ -440,7 +440,7 @@ final class RelayTunOwnedChild {
     /// The caller must first obtain the current explicit stop authorization.
     /// This bounded operation only touches the held child. It never treats
     /// forced/nonzero exit as graceful shutdown or proof of network recovery.
-    func stop() throws -> RelayTunCoreProbePlan.Stopped {
+    func stop(gracefulTimeout: UInt64 = RelayTunCoreProbePlan.gracefulMilliseconds) throws -> RelayTunCoreProbePlan.Stopped {
         try Self.ordinaryUID()
         lock.lock()
         guard !stopping else { lock.unlock(); throw Failure.busy }
@@ -448,7 +448,7 @@ final class RelayTunOwnedChild {
         defer { lock.lock(); stopping = false; lock.unlock() }
         let stopped = try RelayTunCoreProbePlan.stopOwnedChild(.init(wait: { try self.observe() },
             signal: { try self.signalOwned($0) }, now: { DispatchTime.now().uptimeNanoseconds / 1_000_000 },
-            pause: { usleep(10000) }))
+            pause: { usleep(10000) }), gracefulTimeout: gracefulTimeout)
         lock.lock(); let wasForced = forced || stopped.forced; lock.unlock()
         return .init(waitStatus: stopped.waitStatus, forced: wasForced)
     }
@@ -590,7 +590,9 @@ enum RelayTunTCPListener {
         let release = withUnsafePointer(to: &system.release) {
             $0.withMemoryRebound(to: CChar.self, capacity: releaseCapacity) { String(cString: $0) }
         }
-        guard release.hasPrefix("24.") else { throw Failure.unsupported }
+        // macOS 13 (Darwin 22), 14 (23), 15 (24), and 26 (25) share the exact
+        // pcblist_n TLV layout; verify() independently checks every struct size.
+        guard ["22.", "23.", "24.", "25."].contains(where: { release.hasPrefix($0) }) else { throw Failure.unsupported }
         var needed = 0
         guard sysctlbyname("net.inet.tcp.pcblist_n", nil, &needed, nil, 0) == 0,
               needed >= 48, needed <= maximum - 65536 else { throw Failure.unsupported }

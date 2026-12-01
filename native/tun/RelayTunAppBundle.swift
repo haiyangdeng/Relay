@@ -350,6 +350,7 @@ final class RelayTunAppBundle {
         try verifySource()
         let currentDirectory = try Self.plainDirectory(directory)
         guard currentDirectory.st_dev == directoryIdentity.st_dev, currentDirectory.st_ino == directoryIdentity.st_ino else { throw Failure.changed }
+        let nowSec = Int(time(nil))
         for (path, (original, sha)) in inventories {
             if ruleProvidersEnabled, ruleProviderFiles != nil, providerPaths.contains(path) { continue }
             if resourcesEnabled, let kind = Self.resourceKind(path) {
@@ -364,7 +365,14 @@ final class RelayTunAppBundle {
                 } else { guard Self.same(current.1, original), current.0.sha256 == sha else { throw Failure.changed } }
                 continue
             }
-            let current = try Self.read(directory + "/" + path, maximum: path == "config.yaml" ? 16 * 1024 * 1024 : Self.maximumAssetBytes)
+            let full = directory + "/" + path
+            var fastStat = stat()
+            if nowSec - original.st_ctimespec.tv_sec >= 2,
+               lstat(full, &fastStat) == 0,
+               Self.same(fastStat, original) {
+                continue
+            }
+            let current = try Self.read(full, maximum: path == "config.yaml" ? 16 * 1024 * 1024 : Self.maximumAssetBytes)
             guard Self.same(current.1, original), Self.digest(current.0) == sha else { throw Failure.changed }
         }
         try ruleProviderFiles?.verifyKnownLayouts(check: {})
@@ -434,15 +442,33 @@ final class RelayTunAppBundle {
                   RelayTunAppBundle.digest(try read(sourcePath + "/source.json", maximum: 2 * 1024 * 1024).0) == configSHA,
                   RelayTunAppBundle.digest(try read(sourcePath + "/bundle.json", maximum: 3 * 1024 * 1024).0) == bundleSHA else { throw Failure.changed }
             try check()
+            let nowSec = Int(time(nil))
             for asset in capturedAssets {
-                guard RelayTunAppBundle.digest(try read(sourcePath + "/" + asset.path, maximum: RelayTunAppBundle.maximumAssetBytes).0) == asset.sha256 else { throw Failure.changed }
+                let full = sourcePath + "/" + asset.path
+                var fastStat = stat()
+                if let orig = files[asset.path]?.0, nowSec - orig.st_ctimespec.tv_sec >= 2,
+                   lstat(full, &fastStat) == 0, fastStat.st_uid == getuid(),
+                   fastStat.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG), fastStat.st_nlink == 1,
+                   fastStat.st_size == orig.st_size, nowSec - fastStat.st_ctimespec.tv_sec >= 2 {
+                    try check()
+                    continue
+                }
+                guard RelayTunAppBundle.digest(try read(full, maximum: RelayTunAppBundle.maximumAssetBytes).0) == asset.sha256 else { throw Failure.changed }
                 try check()
             }
             let currentDirectory = try RelayTunAppBundle.plainDirectory(corePath)
             guard currentDirectory.st_dev == coreFact.st_dev, currentDirectory.st_ino == coreFact.st_ino else { throw Failure.changed }
             for (path, (original, sha)) in files {
                 if providerManaged, managedProviderPaths.contains(path) { continue }
-                let current = try read(corePath + "/" + path, maximum: path == "config.yaml" ? 16 * 1024 * 1024 : RelayTunAppBundle.maximumAssetBytes)
+                let full = corePath + "/" + path
+                var fastStat = stat()
+                if nowSec - original.st_ctimespec.tv_sec >= 2,
+                   lstat(full, &fastStat) == 0,
+                   RelayTunAppBundle.same(fastStat, original) {
+                    try check()
+                    continue
+                }
+                let current = try read(full, maximum: path == "config.yaml" ? 16 * 1024 * 1024 : RelayTunAppBundle.maximumAssetBytes)
                 guard RelayTunAppBundle.same(current.1, original), RelayTunAppBundle.digest(current.0) == sha else { throw Failure.changed }
                 try check()
             }

@@ -480,6 +480,16 @@ export function createTunSessionService(adapters: {
     current.abort.abort()
     void current.channel.cancel().catch(() => {})
   }
+  const cancelPendingPreparation = (): void => {
+    invalidateRules()
+    invalidateResources()
+    proof = undefined
+    if (!host) {
+      ++generation
+      if (phase === 'prepared') phase = 'idle'
+      notify()
+    }
+  }
   const invalidatePending = (): void => {
     invalidateRules()
     invalidateResources()
@@ -1637,6 +1647,7 @@ export function createTunSessionService(adapters: {
     isBusy: (): boolean => busy || !!rulesPending || !!resourcesPending || !!closing || !!revoking,
     isBlocking: (): boolean => busy || !!host || !!closing || !!revoking,
     whenIdle,
+    cancelPendingPreparation,
     invalidatePending,
     clear: invalidatePending,
     async prepare(raw: unknown): Promise<TunSessionPreparation> {

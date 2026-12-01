@@ -1,4 +1,3 @@
-import { restoreSavedSelectors } from './startup-node'
 import { randomUUID } from 'crypto'
 import {
   smartToolsRequest,
@@ -28,6 +27,7 @@ import {
   type LocalProxyPorts
 } from '../../../shared/relay/local-proxy-ports'
 import type { RelayProfileSelection } from '../../../shared/relay/runtime'
+import { restoreSavedSelectors } from './startup-node'
 import type { RuntimeLogSnapshot } from '../../../shared/relay/observability'
 import { MissingRuntimeGeoDataError, type RuntimeProfileRead } from '../configuration/edit-service'
 import type { RuntimeAsset } from '../configuration/bindings'
@@ -126,6 +126,8 @@ export function createLocalProxyService(adapters: {
   beforeRuntimeMutation?(): Promise<void>
   onRuntimeChanging?(): void
   onRuntimeChanged?(): void
+  onUnexpectedExit?(code: number | null): void
+  onDiagnosticLog?(message: string): void
   ownsHttpListener?(pid: number, port: number): Promise<boolean>
   ownsUDPListener?(pid: number, port: number): Promise<boolean>
   now?(): number
@@ -194,6 +196,8 @@ export function createLocalProxyService(adapters: {
         pinnedNodeRevision?: string
         coreRevision: string
         resourceSHA256: string
+        selectors: Map<string, string>
+        built: ReturnType<typeof localProxyConfiguration>
         at: number
       }
     | undefined
@@ -1185,11 +1189,16 @@ export function createLocalProxyService(adapters: {
             pinnedNodeRevision: pin?.revision,
             coreRevision: snapshot.revision,
             resourceSHA256: resource.sha256,
+            selectors: new Map(selectors),
+            built,
             at: now()
           }
         return structuredClone(report)
       } catch (error) {
         if (error instanceof MissingRuntimeGeoDataError) throw error
+        adapters.onDiagnosticLog?.(
+          `localProxy prepare failed: ${error instanceof Error ? error.message : String(error)}`
+        )
         throw new Error(
           '本地代理准备未完成：请核对已支持的节点／规则、DNS／hosts选项和显式DNS引导地址。未启动或更改原配置。'
         )
@@ -1619,17 +1628,22 @@ export function createLocalProxyService(adapters: {
         )
           throw new Error('固定核心资源已变化，请重新准备。')
         const selectors = await readSelectors(stored.profile.id)
-        const built = localProxyConfiguration(
-          stored.text,
-          current.report.httpPort,
-          current.report.resolverMode,
-          current.report.dedicated,
-          current.report.logLevel,
-          stored.runtimeAssets,
-          current.report.ports,
-          pin?.node,
-          selectors
-        )
+        const sameSelectors =
+          selectors.size === current.selectors.size &&
+          [...selectors.entries()].every(([k, v]) => current.selectors.get(k) === v)
+        const built = sameSelectors
+          ? current.built
+          : localProxyConfiguration(
+              stored.text,
+              current.report.httpPort,
+              current.report.resolverMode,
+              current.report.dedicated,
+              current.report.logLevel,
+              stored.runtimeAssets,
+              current.report.ports,
+              pin?.node,
+              selectors
+            )
         if (profileHash(built.configuration) !== current.report.runtimeSHA256) throw new Error()
         assertContext?.()
         await adapters.beforeRuntimeMutation?.()
@@ -1694,6 +1708,13 @@ export function createLocalProxyService(adapters: {
           current.report.dedicated,
           {
             profileUUID: stored.profile.id,
+            prebuiltConfiguration: built.configuration,
+            onUnexpectedExit: (code) => {
+              if (learningOwner !== owner || lease !== ownerLease || closing || stoppingRequest)
+                return
+              adapters.onDiagnosticLog?.(`localProxy exited unexpectedly (code=${code ?? 'null'})`)
+              adapters.onUnexpectedExit?.(code)
+            },
             assertLive: () => {
               if (learningOwner !== owner || lease !== ownerLease)
                 throw new Error('Smart状态会话所有者已变化。')
@@ -1728,15 +1749,26 @@ export function createLocalProxyService(adapters: {
         startupStep = '读取代理组'
         groups = await liveGroups()
         observedMode = validateCoreMode(config.mode)
+        let selectorRestoreWarning: string | undefined
         if (selectors.size) {
           const currentStart = (): void => {
             assertContext?.()
             if (closing || stoppingRequest || abortStart) throw new Error('启动已取消。')
           }
           startupStep = '恢复所选节点'
-          await restoreSavedSelectors(session, groups, selectors, currentStart)
-          groups = await liveGroups()
-          currentStart()
+          try {
+            await restoreSavedSelectors(session, groups, selectors, currentStart)
+            groups = await liveGroups()
+            currentStart()
+          } catch (selectorError) {
+            // Re-throw if startup itself was cancelled/superseded; otherwise keep
+            // the healthy running core alive with a non-fatal warning.
+            currentStart()
+            selectorRestoreWarning = '部分历史节点选择已变化，核心已按默认策略启动。'
+            adapters.onDiagnosticLog?.(
+              `localProxy selector restore skipped: ${selectorError instanceof Error ? selectorError.message : String(selectorError)}`
+            )
+          }
         }
         startupStep = '登记已运行的核心'
         await lease.update('running', session.pid)
@@ -1748,11 +1780,15 @@ export function createLocalProxyService(adapters: {
         warnings = [
           resolution.mode === 'profile'
             ? '本地代理运行中；受支持的原DNS／hosts已用于本次实例，DNS监听关闭。系统代理及Claude网络未自动改变，真实禁止直连未启用。'
-            : '本地代理运行中，可由程序手动接入。原DNS等完整配置未应用；系统代理及Claude网络未自动改变，真实禁止直连未启用。'
+            : '本地代理运行中，可由程序手动接入。原DNS等完整配置未应用；系统代理及Claude网络未自动改变，真实禁止直连未启用。',
+          ...(selectorRestoreWarning ? [selectorRestoreWarning] : [])
         ]
         return result('started')
       } catch (error) {
         if (error instanceof LocalProxyMutationRefused) return result('cancelled')
+        adapters.onDiagnosticLog?.(
+          `localProxy start failed at "${startupStep}": ${error instanceof Error ? error.message : String(error)}`
+        )
         if (owned()) {
           const ended = await finish(false)
           if (ended.status === 'uncertain') return ended

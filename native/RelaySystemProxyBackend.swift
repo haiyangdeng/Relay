@@ -132,7 +132,19 @@ enum RelaySystemProxyBackend {
     }
     private static func changeSystem(_ expected: Snapshot, _ target: Snapshot, preferences: SCPreferences, requestIsValid: @escaping () -> Bool = { true }) throws -> ChangeResult {
         let changedIDs = try changedServiceIDs(expected, target)
-        guard SCPreferencesLock(preferences, false) else { throw SystemFailure(stage: "preferences_lock", code: SCError()) }
+        var locked = SCPreferencesLock(preferences, false)
+        var attempts = 0
+        while !locked && SCError() == kSCStatusPrefsBusy && attempts < 30 && requestIsValid() {
+            usleep(50_000)
+            attempts += 1
+            locked = SCPreferencesLock(preferences, false)
+        }
+        if !locked {
+            if SCError() == kSCStatusPrefsBusy {
+                return ChangeResult(status: "unchanged", snapshot: try network(preferences), warnings: ["系统网络配置暂时正忙，未提交系统代理修改，请稍后重试。"])
+            }
+            throw SystemFailure(stage: "preferences_lock", code: SCError())
+        }
         defer { SCPreferencesUnlock(preferences) }
         func stage(_ value: Snapshot) throws {
             guard let services = SCNetworkServiceCopyAll(preferences) as? [SCNetworkService] else { throw SystemFailure(stage: "service_list", code: SCError()) }

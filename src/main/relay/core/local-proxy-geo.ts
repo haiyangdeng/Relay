@@ -5,6 +5,7 @@ import { controlledListeners, validateDedicatedRoute } from './dedicated-listene
 
 export const localProxyGeoControls = {
   'geo-auto-update': false,
+  'geodata-loader': 'memconservative',
   'geox-url': { geoip: '', geosite: '', mmdb: '', asn: '' }
 }
 

@@ -26,6 +26,9 @@ export class SystemProxyDraftStore {
   isBusy(): boolean {
     return this.pending
   }
+  isMutating(): boolean {
+    return this.pending && !this.reading
+  }
   isReading(): boolean {
     return !!this.reading
   }

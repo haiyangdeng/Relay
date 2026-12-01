@@ -400,6 +400,30 @@ private var baseProxies: [(String, Any)] {
             rejects("an oversized route dump fails the baseline") {
                 _ = try baseline(nil, interfaces: cleanInterfaces, routes: [.ipv4: Data(count: InspectorRouteDumpLimit + 1), .ipv6: Data()], dns: cleanDNS, proxies: cleanProxies)
             }
+            // BSD kernel dumps may encode a /0 netmask as 4 zero bytes (sa_len == 0)
+            // and short AF_INET gateways (<16 bytes); neither may trigger OOB reads.
+            do {
+                var dst = sockaddr_in()
+                dst.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+                dst.sin_family = sa_family_t(AF_INET)
+                let shortGw = Data([8, UInt8(AF_INET), 0, 0, 192, 168, 1, 1])
+                let zeroMask = Data([0, 0, 0, 0])
+                var header = rt_msghdr()
+                header.rtm_version = UInt8(RTM_VERSION)
+                header.rtm_type = UInt8(RTM_GET)
+                header.rtm_index = UInt16(en0.index)
+                header.rtm_flags = RTF_UP | RTF_GATEWAY | RTF_STATIC
+                header.rtm_addrs = RTA_DST | RTA_GATEWAY | RTA_NETMASK
+                var compact = Data(count: MemoryLayout<rt_msghdr>.size)
+                withUnsafeBytes(of: dst) { compact.append(contentsOf: $0) }
+                compact.append(shortGw)
+                compact.append(zeroMask)
+                header.rtm_msglen = UInt16(compact.count)
+                withUnsafeBytes(of: header) { compact.replaceSubrange(0..<$0.count, with: $0) }
+                let parsedCompact = try baseline(nil, interfaces: cleanInterfaces, routes: [.ipv4: compact, .ipv6: Data()], dns: cleanDNS, proxies: cleanProxies)
+                let parsedStandard = try baseline(nil, interfaces: cleanInterfaces, routes: [.ipv4: try frame(route(destination: "0.0.0.0", prefix: 0, interface: en0, gateway: "192.168.1.1", flags: UInt32(RTF_UP | RTF_GATEWAY | RTF_STATIC))), .ipv6: Data()], dns: cleanDNS, proxies: cleanProxies)
+                check(parsedCompact == parsedStandard, "compact BSD sockaddr gateway and zero-length /0 netmask match standard route baseline")
+            }
         } catch { rows.append(["name": "fixture setup", "passed": false, "error": String(reflecting: error)]) }
         let passed = rows.filter { $0["passed"] as? Bool == true }.count
         let report: [String: Any] = ["checks": rows.count, "passed": passed, "rows": rows,

@@ -75,7 +75,7 @@ def pin(path):
     return {'sha256':digest(path),'size':path.stat().st_size,'cdhashes':hashes}
 helper=pin(output/'RelaySystemProxyHelper'); client=pin(output/'RelaySystemProxyClient')
 daemon=scripts/(service+'.plist')
-daemon.write_bytes(plistlib.dumps({'Label':service,'ProgramArguments':['/Library/PrivilegedHelperTools/'+service,'--serve'],'MachServices':{service:True},'AssociatedBundleIdentifiers':['local.relay.network.preview'],'ProcessType':'Background','RunAtLoad':False,'KeepAlive':False},sort_keys=True)); daemon.chmod(0o644)
+daemon.write_bytes(plistlib.dumps({'Label':service,'ProgramArguments':['/Library/PrivilegedHelperTools/'+service,'--serve'],'MachServices':{service:True},'AssociatedBundleIdentifiers':['local.relay.network.preview'],'ProcessType':'Standard','RunAtLoad':False,'KeepAlive':False},sort_keys=True)); daemon.chmod(0o644)
 tokens={'@HELPER_SHA256@':helper['sha256'],'@HELPER_SIZE@':str(helper['size']),'@CLIENT_SHA256@':client['sha256'],'@CLIENT_SIZE@':str(client['size']),'@DAEMON_SHA256@':digest(daemon)}
 def script(name):
     text='#!/bin/sh\nset -eu\n'+(source/'common.sh').read_text()+'\n'+(source/name).read_text()

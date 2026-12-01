@@ -20,7 +20,7 @@ struct RelayTunCoreReadiness {
     }
     enum ReadStage: String, CaseIterable { case busy, socket, options, poll, write, receive, limit }
     enum Failure: Error, Equatable {
-        case invalid, resource, response, deadline, peer
+        case invalid, resource, response, deadline, peer, interfaceNotReady
         case field(Field), io(Endpoint, ReadStage), json(Endpoint), http(Endpoint)
         case rulesIO(ReadStage), rulesJSON, rulesHTTP
         case resourcesIO(ReadStage), resourcesJSON, resourcesHTTP, resourceStatus(String)
@@ -32,7 +32,7 @@ struct RelayTunCoreReadiness {
         // and HTTP were not retried before these diagnostics were introduced.
         var allowsStartupRetry: Bool {
             switch self {
-            case .peer, .response, .deadline, .field, .io: return true
+            case .peer, .response, .deadline, .interfaceNotReady, .field, .io: return true
             default: return false
             }
         }
@@ -43,6 +43,7 @@ struct RelayTunCoreReadiness {
             case .response: return "readiness.response"
             case .deadline: return "readiness.deadline"
             case .peer: return "readiness.peer"
+            case .interfaceNotReady: return "readiness.interface"
             case .field(let field): return "readiness.field." + field.rawValue
             case .io(let endpoint, let stage): return "readiness.io." + endpoint.rawValue + "." + stage.rawValue
             case .json(let endpoint): return "readiness.json." + endpoint.rawValue

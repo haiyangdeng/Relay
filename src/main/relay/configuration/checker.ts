@@ -230,7 +230,7 @@ export async function checkCompleteConfiguration(
               ...coreEnvironment({ ...process.env, HOME: directory, TMPDIR: directory }),
               ...(resource.capability === 'local-geodata-v1' ? { RELAY_LOCAL_GEODATA_V1: '1' } : {})
             },
-            timeout: 10000,
+            timeout: 30000,
             killSignal: 'SIGKILL',
             maxBuffer: 65536,
             signal
@@ -255,7 +255,7 @@ export async function checkCompleteConfiguration(
             ...coreEnvironment({ ...process.env, HOME: directory, TMPDIR: directory }),
             ...(resource.capability === 'local-geodata-v1' ? { RELAY_LOCAL_GEODATA_V1: '1' } : {})
           },
-          timeout: 10000,
+          timeout: 30000,
           killSignal: 'SIGKILL',
           maxBuffer: 65536,
           signal

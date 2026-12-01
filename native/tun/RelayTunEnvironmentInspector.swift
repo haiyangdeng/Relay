@@ -300,13 +300,14 @@ enum RelayTunEnvironmentInspector {
         while bit <= RTA_BRD {
             defer { bit <<= 1 }
             guard header.rtm_addrs & Int32(bit) != 0 else { continue }
-            // Slot bounds use 2 bytes (sa_len + sa_family): BSD netmask
-            // sockaddrs are shorter than struct sockaddr and must not fail.
-            guard cursor + 2 <= frame.count else { throw Failure.partial }
-            let length = Int(frame.withUnsafeBytes { $0.load(fromByteOffset: cursor, as: sockaddr.self).sa_len })
-            guard length >= 2, cursor + length <= frame.count else { throw Failure.partial }
-            let family = Int32(frame.withUnsafeBytes { $0.load(fromByteOffset: cursor, as: sockaddr.self).sa_family })
-            defer { cursor += length }
+            // BSD routing sockaddrs may be shorter than struct sockaddr (even
+            // sa_len == 0 for /0 netmasks) and advance by 4-byte ROUNDUP.
+            guard cursor < frame.count else { throw Failure.partial }
+            let length = Int(frame[cursor])
+            let advance = length > 0 ? ((length + 3) & ~3) : 4
+            guard cursor + advance <= frame.count else { throw Failure.partial }
+            let family: Int32 = length >= 2 ? Int32(frame[cursor + 1]) : 0
+            defer { cursor += advance }
             guard bit == RTA_GATEWAY else { continue }
             switch family {
             case 0:
@@ -413,6 +414,9 @@ enum RelayTunEnvironmentInspector {
         while let entry = cursor {
             defer { cursor = entry.pointee.ifa_next }
             let name = String(cString: entry.pointee.ifa_name)
+            // Ignore transient Apple peer-to-peer / internal transport links
+            // whose flags/link-local addresses fluctuate during AirDrop/Continuity.
+            if name.hasPrefix("awdl") || name.hasPrefix("llw") || name.hasPrefix("anpi") { continue }
             guard let address = entry.pointee.ifa_addr else { continue }
             let family = Int32(address.pointee.sa_family)
             var row = rows[name] ?? Raw()

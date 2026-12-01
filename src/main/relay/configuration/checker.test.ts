@@ -158,7 +158,7 @@ describe('Bound ASN semantic preflight before the complete parser', () => {
         '-t'
       ])
       expect(args.slice(4, 7)).toEqual(['-d', directory, '-f'])
-      expect(options).toMatchObject({ timeout: 10000, maxBuffer: 65536, signal })
+      expect(options).toMatchObject({ timeout: 30000, maxBuffer: 65536, signal })
       expect(options.env.HOME).toBe(directory)
       expect(options.env.TMPDIR).toBe(directory)
       const probe = JSON.parse(await readFile(args[7], 'utf8'))

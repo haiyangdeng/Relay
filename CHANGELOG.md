@@ -1,5 +1,19 @@
 # 版本记录
 
+## 1.1.0 — 2026-12-01
+
+统一 Apple Silicon（`arm64`）与 Intel（`x64`）源码与双架构安装包，内部构建号 30。
+
+- 新增不依赖付费 Apple 系统扩展的 Claude 桌面端防直连安全启动与状态核验，并与 Edge 桌面专用登录打通；修复默认浏览器切换/恢复时的 LaunchServices 缓存刷新竞态。
+- 修复残留死会话阻断启动的问题，注入 Mihomo 只读 NTP 缓解时钟偏移断连，完善休眠唤醒恢复与轮询性能。
+- 系统代理 Helper 改为 `ProcessType=Standard` 并增加锁重试与活跃网卡筛选，显著降低冷/热切换耗时。
+- 改进 TUN 首次启动速度与可靠性，修复 Darwin 22–25 `pcblist_n` 与 BSD 路由结构体边界读取，兼顾 Apple Silicon 与 Intel。
+- Apple Silicon 已在 macOS 15.7.7 虚拟机完成安装、自愈、系统代理、冷/热 TUN 与离线抓包验证；Intel 已完成双架构编译、签名、准入与载荷核验，尚待原生 Intel 实机验收。[发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.1.0)
+
+## 1.0.0 · Intel 构建 28 / Apple Silicon 构建 25 — 2026-11-28
+
+- Intel 构建 28 修复启动设置未改变时的重复写入、首次核心配置检查超时与安装锁身份检查；Apple Silicon 沿用原构建 25。[发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.0.0-build.28)
+
 ## 1.0.0 · 构建 25 — 2026-11-24
 
 - 修正系统代理设置页与配置检测页把独立 HTTP 端口显示为当前系统代理端口的问题。

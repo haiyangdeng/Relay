@@ -26,16 +26,23 @@ enum RelayDesktopLive {
                     else { continuation.resume() }
                 }
             }
-        }, openClaude: {
-            let identity = RelayDesktopIdentity(bundleIdentifier: "com.anthropic.claudefordesktop", appURL: RelayDesktopInspection.claudeURL.absoluteString)
-            guard identityAvailable(identity) else { throw AssistantError("Claude 应用身份无法确认。") }
-            let configuration = NSWorkspace.OpenConfiguration(); configuration.activates = true
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                NSWorkspace.shared.openApplication(at: RelayDesktopInspection.claudeURL, configuration: configuration) { _, error in
-                    if error != nil { continuation.resume(throwing: AssistantError("Claude 打开未确认。")) }
-                    else { continuation.resume() }
-                }
+            // macOS LaunchServices propagates the database change notification
+            // asynchronously (typically 2-50 ms) after the XPC setter callback
+            // returns. Wait briefly so the immediate readback in RelayDesktopSession
+            // observes the refreshed handler instead of a stale mapdb entry.
+            for _ in 0..<40 {
+                if RelayDesktopEnvironment.live.currentDefault(scheme) == identity { break }
+                try? await Task.sleep(nanoseconds: 25_000_000)
             }
+        }, openClaude: {
+            let home = try RelayBrowserContract.realHome()
+            let binding = try RelayBrowserLauncher.requireOwnedBinding(home: home)
+            _ = try await RelayClaudeLauncher.launch(
+                home: home,
+                httpPort: binding.httpPort,
+                socksPort: binding.socksPort,
+                environment: .live
+            )
         })
     }
 }

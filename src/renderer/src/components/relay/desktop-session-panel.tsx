@@ -36,7 +36,8 @@ export function RelayDesktopSessionPanel({
       <p>
         使用未登录微软账号的专用 Edge 资料；策略作用于当前用户全部 Edge 资料。 与 Clash Party
         交替使用时，共享 17890 端口只能由当前使用的软件占用。普通 SOCKS
-        监听不能替代此专用监听；此入口不会自动迁移端口。
+        监听不能替代此专用监听；此入口不会自动迁移端口。通过本入口启动的 Claude
+        桌面端也会强制绑定专用代理并禁用 QUIC 与非代理 WebRTC，代理断开或退出时保持断网不直连。
       </p>
       <div className="relay-action">
         <button
