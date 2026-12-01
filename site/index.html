@@ -6,11 +6,11 @@
     <meta name="theme-color" content="#0b1221" />
     <meta
       name="description"
-      content="Relay 是面向 macOS 的网络工作台。管理 Mihomo 代理、订阅与分流，为 Claude 和 Codex 配置专用连接。Intel 构建 28 改善启动，Apple Silicon 沿用原正式构建 25。Intel TUN 开启慢仍待定位。安装后导入自己的配置即可使用。"
+      content="Relay 是面向 macOS 的网络工作台。管理 Mihomo 代理、订阅与分流，提供 Claude 桌面端断网不直连启动、Claude Code 专用代理与 TUN 支持。V1.1.0 统一 Apple Silicon 与 Intel 构建 30，安装后导入自己的配置即可使用。"
     />
-    <title>Relay V1.0.0 — macOS 代理与 AI 客户端工作区</title>
+    <title>Relay V1.1.0 — macOS 代理与 AI 客户端工作区</title>
     <link rel="canonical" href="https://haiyangdeng.github.io/Relay/" />
-    <meta property="og:title" content="Relay V1.0.0 — 连接，自有方向" />
+    <meta property="og:title" content="Relay V1.1.0 — 连接，自有方向" />
     <meta
       property="og:description"
       content="一个清晰的 macOS 代理工作区：管理配置、节点、连接，以及 AI 客户端的专用代理。"
@@ -70,7 +70,7 @@
           <a href="#features">功能</a><a href="#screenshots">软件截图</a
           ><a href="#downloads">下载</a><a href="#questions">常见问题</a><a href="#support">支持</a>
         </nav>
-        <a class="header-cta" href="#downloads">V1.0.0 <span class="small-dot"></span></a>
+        <a class="header-cta" href="#downloads">V1.1.0 <span class="small-dot"></span></a>
       </div>
     </header>
     <main id="main">
@@ -83,7 +83,7 @@
           </p>
           <div class="hero-actions">
             <a class="button primary" href="#downloads"
-              >下载 V1.0.0 <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg></a
+              >下载 V1.1.0 <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg></a
             ><a class="text-link" href="https://github.com/haiyangdeng/Relay"
               >浏览源码 <span>↗</span></a
             >
@@ -101,25 +101,23 @@
           >
             <img
               src="./assets/screenshots/overview.png"
-              alt="Relay V1.0.0 macOS 应用的概览界面真实截图"
+              alt="Relay V1.1.0 macOS 应用的概览界面真实截图"
               width="2358"
               height="1934"
               fetchpriority="high"
             />
           </a>
           <figcaption class="visual-caption">
-            <span></span>Relay V1.0.0 · 真实软件界面 <a href="#screenshots">查看界面 ↗</a>
+            <span></span>Relay V1.1.0 · 真实软件界面 <a href="#screenshots">查看界面 ↗</a>
           </figcaption>
         </figure>
       </section>
 
       <div class="release-strip container">
         <div>
-          <span class="release-pill">V1.0.0</span>
+          <span class="release-pill">V1.1.0</span>
           <p>
-            准备好下一段连接。<span id="release-strip-note"
-              >Intel 构建 28 · Apple Silicon 构建 25</span
-            >
+            准备好下一段连接。<span id="release-strip-note">Apple Silicon 与 Intel · 构建 30</span>
           </p>
         </div>
         <a href="#downloads">查看下载 <span>↗</span></a>
@@ -189,7 +187,7 @@
             aria-label="查看 Claude Code 配置真实截图原图"
             ><img
               src="./assets/screenshots/configuration.png"
-              alt="Relay V1.0.0 Claude Code 配置界面真实截图"
+              alt="Relay V1.1.0 Claude Code 配置界面真实截图"
               width="2358"
               height="1934"
               loading="lazy"
@@ -278,8 +276,10 @@
           <p class="scope-note">
             <svg class="icon" aria-hidden="true"><use href="#i-shield" /></svg
             ><span
-              ><strong>保护范围说清楚：</strong
-              >专用代理处理进入它的流量。本版本不提供系统级逐进程防直连；应用绕过代理或命中绕过规则时，不在该保护范围内。</span
+              ><strong>保护范围说清楚：</strong>通过 Relay「安全启动 Claude
+              桌面端」或「桌面登录」启动的 Claude 桌面端及锁定专用端口的 Claude Code
+              在代理断网时保持断网不直连；本版本不依赖付费 Apple
+              系统扩展，不提供系统级任意进程防火墙，裸开应用、绕过代理或命中绕过规则时不在保护范围内。</span
             >
           </p>
         </div>
@@ -318,12 +318,12 @@
           <div>
             <p class="eyebrow">YOUR NEXT CONNECTION</p>
             <h2 id="download-title">为你的 Mac 而来。</h2>
-            <p id="release-description">V1.0.0 · macOS 安装包与完整源码</p>
+            <p id="release-description">V1.1.0 · macOS 安装包与完整源码</p>
           </div>
           <div class="version-picker">
             <label for="release-version">版本</label
             ><select id="release-version">
-              <option value="1.0.0-build.28">V1.0.0 · Intel 28 / Silicon 25 · 2026-11-28</option>
+              <option value="1.1.0">V1.1.0 · 2026-12-01</option>
             </select>
           </div>
         </div>
@@ -372,38 +372,37 @@
             初始配置为空，请在「订阅管理」导入自己的 YAML 或订阅。
           </p>
           <p>
-            Intel 构建 28 已通过包内核心冷、热两轮共 248 项检查，并获得实机试用反馈。TUN
-            开启慢仍待定位，本次未修复。Apple Silicon 保留原正式构建 25 的安装包和对应源码。
+            V1.1.0（构建 30）统一 Apple Silicon 与 Intel 源码。Apple Silicon 已在 macOS 15.7.7
+            虚拟机完成安装、死会话自愈、系统代理、冷/热 TUN 与离线抓包验证；Intel
+            安装包已完成双架构编译、严格签名、AST 准入与载荷核验，原生 Intel Mac 实机运行仍待验收。
           </p>
-          <a
-            id="release-notes-link"
-            href="https://github.com/haiyangdeng/Relay/releases/tag/v1.0.0-build.28"
+          <a id="release-notes-link" href="https://github.com/haiyangdeng/Relay/releases/tag/v1.1.0"
             >阅读完整版本说明与已知边界 ↗</a
           >
         </div>
         <details class="release-notes">
-          <summary><span>V1.0.0 版本内容</span><span aria-hidden="true">＋</span></summary>
+          <summary><span>V1.1.0 版本内容</span><span aria-hidden="true">＋</span></summary>
           <ul id="release-notes-list">
             <li>
-              Intel 构建 28 修复启动时重复保存设置、首次核心配置检查超时及安装锁身份检查。TUN
-              开启慢仍待定位。
+              新增 Claude 桌面端断网不直连安全启动与状态核验（与 Edge
+              桌面专用登录打通），优化核心启动自愈、只读 NTP、系统代理切换延迟及 TUN
+              首次启动速度与跨架构兼容。
             </li>
           </ul>
         </details>
         <noscript
           ><p class="scope-note">
             <a
-              href="https://github.com/haiyangdeng/Relay/releases/download/v1.0.0-build.28/Relay-1.0.0-macOS-arm64.pkg"
-              >下载 Apple Silicon 构建 25</a
+              href="https://github.com/haiyangdeng/Relay/releases/download/v1.1.0/Relay-1.1.0-macOS-arm64.pkg"
+              >下载 Apple Silicon 构建 30</a
             >
             ·
             <a
-              href="https://github.com/haiyangdeng/Relay/releases/download/v1.0.0-build.28/Relay-1.0.0-macOS-x64.pkg"
-              >下载 Intel 构建 28</a
+              href="https://github.com/haiyangdeng/Relay/releases/download/v1.1.0/Relay-1.1.0-macOS-x64.pkg"
+              >下载 Intel 构建 30</a
             >
             ·
-            <a
-              href="https://github.com/haiyangdeng/Relay/releases/download/v1.0.0-build.28/SHA256SUMS"
+            <a href="https://github.com/haiyangdeng/Relay/releases/download/v1.1.0/SHA256SUMS"
               >SHA256SUMS</a
             >
           </p></noscript
@@ -517,7 +516,7 @@
           >Mihomo ↗</a
         >
       </div>
-      <p class="footer-note">基于开源，共同改进。<br />GPL-3.0 · V1.0.0</p>
+      <p class="footer-note">基于开源，共同改进。<br />GPL-3.0 · V1.1.0</p>
     </footer>
   </body>
 </html>

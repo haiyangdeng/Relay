@@ -5,25 +5,30 @@
   "releases": [
     {
       "version": "1.1.0",
-      "status": "pending",
+      "status": "published",
+      "publishedAt": "2026-12-01",
       "minimumOS": "macOS 13 或更高版本",
       "notes": [
-        "Apple Silicon 与 Intel 统一至 V1.1.0（构建 30）：修复残留死会话自愈、只读 NTP 容错、休眠唤醒恢复、系统代理延迟与 TUN 首次启动可靠性。",
-        "新增无需付费 Apple 系统扩展的 Claude 桌面端防直连安全启动与状态核验，与 Edge 桌面专用登录打通并修复默认浏览器恢复时的缓存竞态。",
-        "安装包上传并核对 SHA-256 后开放下载。"
+        "Apple Silicon 与 Intel 统一至 V1.1.0（构建 30）：新增残留死会话自愈、Mihomo 只读 NTP 时钟容错、休眠唤醒恢复、低延迟系统代理切换与 TUN 首次启动加速及跨架构修复。",
+        "在不依赖付费 Apple 系统扩展的前提下，新增「安全启动 Claude 桌面端（断网不直连）」与防直连状态核验，并与 Edge 桌面专用登录打通、修复默认浏览器恢复时的缓存竞态。",
+        "Apple Silicon 已在 macOS 15.7.7 虚拟机完成安装、自愈、系统代理、冷/热 TUN 与离线抓包验证；Intel 安装包已完成双架构编译、严格签名、AST 准入与载荷核验，原生 Intel 实机运行仍待验收。"
       ],
       "assets": [
         {
           "arch": "arm64",
           "label": "Apple Silicon",
           "filename": "Relay-1.1.0-macOS-arm64.pkg",
-          "buildVersion": "30"
+          "buildVersion": "30",
+          "url": "https://github.com/haiyangdeng/Relay/releases/download/v1.1.0/Relay-1.1.0-macOS-arm64.pkg",
+          "sha256": "9531d8c7ce9b83029a324517ce783120a97b4ba046369aac3ce3da5d8d64b1c1"
         },
         {
           "arch": "x64",
           "label": "Intel",
           "filename": "Relay-1.1.0-macOS-x64.pkg",
-          "buildVersion": "30"
+          "buildVersion": "30",
+          "url": "https://github.com/haiyangdeng/Relay/releases/download/v1.1.0/Relay-1.1.0-macOS-x64.pkg",
+          "sha256": "e881355121adf5d07e6264cedd4e723ba96e89da11abd78cebafd9f3d857059c"
         }
       ]
     },
