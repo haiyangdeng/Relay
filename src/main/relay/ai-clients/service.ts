@@ -131,6 +131,24 @@ export function createAiClientService(adapters: {
       if (!(await livePort(state, httpPort)))
         throw new Error('关联的监听入口当前未监听；不写入Code配置，请重新启动或选择可用入口。')
     },
+    async antigravityPort(): Promise<number | undefined> {
+      const state = adapters.state()
+      const ports = [
+        state.ports?.mixed,
+        state.ports?.http ?? state.httpPort,
+        state.dedicated?.httpPort
+      ]
+      for (const [index, port] of ports.entries()) {
+        if (!(await livePort(state, port))) continue
+        // A busy Mac can time out the first ownership check during a cold start.
+        // Confirm that the preferred listener is still unavailable before switching.
+        for (const preferred of ports.slice(0, index)) {
+          if (await livePort(state, preferred)) return preferred
+        }
+        return matches(state) ? port : undefined
+      }
+      return undefined
+    },
     async ownedBrowserBinding(): Promise<{
       instanceId: string
       configurationRevision: string

@@ -105,6 +105,8 @@ const fixture = vi.hoisted(() => {
     trays,
     icon,
     paintedIcon,
+    onAppEvent: vi.fn((_name: string, _callback: () => void) => {}),
+    removeAppListener: vi.fn((_name: string, _callback: () => void) => {}),
     dock: {
       isVisible: vi.fn(() => true),
       show: vi.fn(async (): Promise<void> => undefined),
@@ -137,7 +139,7 @@ const fixture = vi.hoisted(() => {
 })
 
 vi.mock('electron', () => ({
-  app: { dock: fixture.dock },
+  app: { dock: fixture.dock, on: fixture.onAppEvent, removeListener: fixture.removeAppListener },
   BrowserWindow: vi.fn(function (options: Record<string, unknown>) {
     const window = fixture.makeWindow(options)
     fixture.windows.push(window)
@@ -205,6 +207,48 @@ function setup(extra: Partial<Parameters<typeof createElectronShellHost>[0]> = {
 }
 
 describe('Electron desktop adapter with no real windows or registrations', () => {
+  it('restores the existing main window on Dock activation without toggling or creating another', async () => {
+    const f = setup()
+    const settings = {
+      ...defaultShellSettings(),
+      silentStart: true,
+      triggerMainWindowBehavior: 'toggle' as const
+    }
+    await f.host.apply(settings, true)
+    expect(f.main.isVisible()).toBe(false)
+    const activate = fixture.onAppEvent.mock.calls.find(([name]) => name === 'activate')?.[1]
+    expect(activate).toBeTypeOf('function')
+    activate?.()
+    expect(f.main.isVisible()).toBe(true)
+    expect(f.main.focus).toHaveBeenCalled()
+    activate?.()
+    expect(f.main.isVisible()).toBe(true)
+    f.main.hide()
+    activate?.()
+    expect(f.main.isVisible()).toBe(true)
+    f.main.isMinimized.mockReturnValue(true)
+    f.main.show.mockClear()
+    f.main.focus.mockClear()
+    activate?.()
+    expect(f.main.restore).toHaveBeenCalledBefore(f.main.show)
+    expect(f.main.show).toHaveBeenCalledBefore(f.main.focus)
+    expect(fixture.windows).toHaveLength(1)
+  })
+  it('ignores Dock activation during shutdown and removes the handler on disposal', async () => {
+    const f = setup()
+    await f.host.apply(defaultShellSettings(), false)
+    const activate = fixture.onAppEvent.mock.calls.find(([name]) => name === 'activate')?.[1]
+    expect(activate).toBeTypeOf('function')
+    f.main.hide()
+    f.allowed.mockReturnValue(false)
+    activate?.()
+    expect(f.main.isVisible()).toBe(false)
+    f.allowed.mockReturnValue(true)
+    f.host.dispose()
+    expect(fixture.removeAppListener).toHaveBeenCalledWith('activate', activate)
+    activate?.()
+    expect(f.main.isVisible()).toBe(false)
+  })
   it('initializes the tray with the same Relay artwork used by later status updates', async () => {
     const f = setup()
     await f.host.apply(defaultShellSettings(), false)

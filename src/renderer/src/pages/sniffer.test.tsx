@@ -136,10 +136,16 @@ describe('Relay structured sniffer editor', () => {
     })
     draft.ports.HTTP = '80,,443'
     expect(() => snifferDocument(base, draft, true, true, false)).toThrow('空项')
-    expect(() =>
+    expect(
       configurationEditDocument({
         ...base,
         controlled: { sniffer: { sniff: { HTTP: { ports: [80] } } } }
+      }).controlled.sniffer
+    ).toMatchObject({ sniff: { HTTP: { ports: ['80'] } } })
+    expect(() =>
+      configurationEditDocument({
+        ...base,
+        controlled: { sniffer: { sniff: { HTTP: { ports: [65536] } } } }
       })
     ).toThrow()
   })

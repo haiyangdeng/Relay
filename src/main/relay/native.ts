@@ -57,6 +57,12 @@ import {
   type ClaudeDesktopProtectionStatus
 } from '../../shared/relay/ai-clients'
 import {
+  validateAntigravityLaunchResult,
+  validateDesktopAppsStatus,
+  type AntigravityLaunchResult,
+  type RelayDesktopAppsStatus
+} from '../../shared/relay/desktop-apps'
+import {
   systemProxyReport,
   type SystemProxyReport,
   type NativeSystemProxySettings
@@ -259,6 +265,36 @@ export function claudeDesktopLaunchNative(
     ...(ports.socksPort !== undefined ? { socksPort: ports.socksPort } : {})
   }).then(validateClaudeDesktopLaunchResult)
 }
+export function desktopAppsStatusNative(
+  executable: string,
+  context: RelayStateContext,
+  options?: {
+    claudeHttpPort?: number
+    claudeSocksPort?: number
+    antigravityHttpPort?: number
+    includeIcons?: boolean
+  }
+): Promise<RelayDesktopAppsStatus> {
+  return invokeNative(executable, '--desktop-apps-status', {
+    context,
+    ...(options?.claudeHttpPort !== undefined ? { claudeHttpPort: options.claudeHttpPort } : {}),
+    ...(options?.claudeSocksPort !== undefined ? { claudeSocksPort: options.claudeSocksPort } : {}),
+    ...(options?.antigravityHttpPort !== undefined
+      ? { antigravityHttpPort: options.antigravityHttpPort }
+      : {}),
+    ...(options?.includeIcons !== undefined ? { includeIcons: options.includeIcons } : {})
+  }).then(validateDesktopAppsStatus)
+}
+export function antigravityLaunchNative(
+  executable: string,
+  context: RelayStateContext,
+  ports: { httpPort: number }
+): Promise<AntigravityLaunchResult> {
+  return invokeNative(executable, '--antigravity-launch', {
+    context,
+    httpPort: ports.httpPort
+  }).then(validateAntigravityLaunchResult)
+}
 export function prepareCodeNative(
   executable: string,
   raw: unknown,
@@ -458,6 +494,8 @@ function invokeNative(
     | '--desktop-readiness'
     | '--claude-desktop-status'
     | '--claude-desktop-launch'
+    | '--desktop-apps-status'
+    | '--antigravity-launch'
     | '--core-record-recovery'
     | '--core-preferences'
     | '--backup-move'
@@ -501,15 +539,24 @@ function invokeNative(
         expectedRevision: string
       }
     | { context: RelayStateContext; httpPort?: number; socksPort?: number }
+    | {
+        context: RelayStateContext
+        claudeHttpPort?: number
+        claudeSocksPort?: number
+        antigravityHttpPort?: number
+        includeIcons?: boolean
+      }
     | ({ action: 'save'; context: RelayStateContext } & RelaySavePreferencesRequest)
 ): Promise<unknown> {
   return new Promise((resolve, reject) => {
+    const launchingApp =
+      operation === '--claude-desktop-launch' || operation === '--antigravity-launch'
     const child = execFile(
       executable,
       [operation],
       {
         timeout:
-          operation === '--backup-file'
+          operation === '--backup-file' || launchingApp
             ? 60000
             : operation === '--system-proxy'
               ? 180000
@@ -518,8 +565,20 @@ function invokeNative(
                 : 10000,
         maxBuffer: 2 * 1024 * 1024
       },
-      (error, stdout) => {
+      (error, stdout, stderr) => {
         if (error) {
+          const controlledDetail =
+            launchingApp && typeof stderr === 'string'
+              ? [...stderr]
+                  .map((c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? ' ' : c))
+                  .join('')
+                  .trim()
+                  .slice(0, 240)
+              : ''
+          if (launchingApp) {
+            reject(new Error(controlledDetail || '未能确认启动结果，请刷新并核对应用状态。'))
+            return
+          }
           reject(
             new Error(
               operation === '--code-apply' ||
@@ -535,7 +594,7 @@ function invokeNative(
                   ? '保护构建状态未确认；没有查询或更改系统过滤器，请重新读取。'
                   : operation === '--edge-tools'
                     ? 'Edge 操作结果未确认；可能已暂存文件或出现系统窗口，请核对后重新检测。没有自动安装或重试。'
-                    : operation === '--desktop-readiness'
+                    : operation === '--desktop-readiness' || operation === '--desktop-apps-status'
                       ? '桌面只读检查未完成，未修改默认浏览器或会话记录。'
                       : operation === '--preferences'
                         ? '偏好操作未确认，请重新读取后核对；没有应用客户端或网络配置。'

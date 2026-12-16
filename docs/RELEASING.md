@@ -1,6 +1,6 @@
 # Relay 发布流程
 
-公开仓库：<https://github.com/haiyangdeng/Relay>。当前正式版本为 **V1.1.0**（标签 `v1.1.0`，构建号 30），Apple Silicon 与 Intel 共享统一源码与双架构产物。同一小版本再次发行时创建独立构建标签，例如 `v1.1.0-build.31`；保留原标签及资产，按架构分别记录实际构建号和对应源码。
+公开仓库：<https://github.com/haiyangdeng/Relay>。当前正式版本为 **V1.2.0**（标签 `v1.2.0`，构建号 34），Apple Silicon 与 Intel 共享统一源码与双架构产物。同一小版本再次发行时创建独立构建标签，例如 `v1.2.0-build.35`；保留原标签及资产，按架构分别记录实际构建号和对应源码。
 
 ## 对应源码与产物
 
@@ -12,11 +12,11 @@
 6. 更新 `site/releases.json` 的真实仓库、发布日期、文件名、地址和摘要，并在资源实际上传后标记 `published`。
 7. 运行 `.github/workflows/pages.yml` 发布 `site/`，核对线上页面、截图和下载入口。不要把本地预览称为线上发布。
 
-## V1.1.0 文件名
+## V1.2.0 文件名
 
-- `Relay-1.1.0-macOS-arm64.pkg`
-- `Relay-1.1.0-macOS-x64.pkg`
-- `Relay-1.1.0.30-source.tar.gz`（Apple Silicon 与 Intel 统一构建 30 源码）
+- `Relay-1.2.0-macOS-arm64.pkg`
+- `Relay-1.2.0-macOS-x64.pkg`
+- `Relay-1.2.0.34-source.tar.gz`（Apple Silicon 与 Intel 统一构建 34 源码）
 - `SHA256SUMS`
 
 架构文件名保持稳定，因此 `/releases/latest/download/<文件名>` 在新 Release 标为 Latest 后仍能下载。各发行记录使用含标签的链接固定对应字节。
@@ -37,4 +37,6 @@ python3 tools/check-public-source.py
 
 ## TUN 下载范围
 
-公开安装包包含 App、系统代理、TUN 和自动卸载组件，安装时绑定目标 Mac 实际登录用户。发布前必须核对密封 App 的 admission pins、TUN client、双架构 Core、安装／升级／回滚及卸载链，并单独记录真实 TUN 验收结果。保留的 `tun-installer` 开发产物仍绑定构建用户 UID，不作为通用公开下载。V1.1.0 已在 macOS 15.7.7 Apple Silicon 虚拟机完成冷/热两轮真实 TUN 启停与网络基线还原验收；Intel 安装包已完成双架构编译、签名、AST 准入与载荷校验，原生 Intel Mac 实机 TUN 验收待补充，不以交叉编译通过代替 Intel 实机验收。
+公开安装包包含 App、系统代理、TUN 和自动卸载组件，安装时绑定目标 Mac 实际登录用户。发布前必须核对密封 App 的 admission pins、TUN client、双架构 Core、安装／升级／回滚及卸载链，并单独记录真实 TUN 验收结果。保留的 `tun-installer` 开发产物仍绑定构建用户 UID，不作为通用公开下载。
+
+V1.2.0 在 Apple Silicon 虚拟机验证了升级和普通代理操作，在 Rosetta 下完成了 Intel 组件的离线检查。本轮没有重新执行真实 TUN 启停或在 Intel Mac 上验证图形界面。V1.1.0 的 TUN 实测范围见[上一版发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.1.0)。

@@ -165,12 +165,16 @@ function renderRelease(version) {
       metadata.textContent = asset.filename
       checksum.querySelector('code').textContent = asset.sha256.toLowerCase()
     } else {
-      metadata.textContent = '安装包生成后，将在此提供下载及 SHA-256。'
+      metadata.textContent = '核验完成后可查看安装包和 SHA-256。'
     }
   })
-  if (repository) {
-    document.querySelector('#release-notes-link').href =
-      `${repository}/releases/tag/v${release.version}`
+  const notesLink = document.querySelector('#release-notes-link')
+  if (repository && ready) {
+    notesLink.href = `${repository}/releases/tag/v${release.version}`
+    notesLink.textContent = '查看发行说明、源码与验证范围 ↗'
+  } else {
+    notesLink.href = 'https://github.com/haiyangdeng/Relay/releases'
+    notesLink.textContent = '查看已发布版本 ↗'
   }
   document.querySelector('#minimum-os').textContent = `需要 ${release.minimumOS}`
   document.querySelector('#release-description').textContent = ready
@@ -236,9 +240,14 @@ fetch('./releases.json', { cache: 'no-cache' })
     ).length
     document.querySelector('.header-cta').firstChild.textContent = `V${appVersion(current)} `
     document.querySelector('.release-pill').textContent = `V${appVersion(current)}`
-    document.querySelector('#release-strip-note').textContent = available
-      ? '按 Mac 芯片类型选择对应安装包。'
-      : '安装包将在验证完成后提供。'
+    const [first, second] = current.assets.map(
+      (asset) => asset.buildVersion ?? current.buildVersion
+    )
+    document.querySelector('#release-strip-note').textContent = !available
+      ? '安装包将在验证完成后提供。'
+      : available === 2 && first === second
+        ? `Apple Silicon 与 Intel · 构建 ${first}`
+        : '按 Mac 芯片类型选择对应安装包。'
     document
       .querySelector('.footer-note')
       .replaceChildren(

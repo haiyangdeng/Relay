@@ -213,7 +213,8 @@ export function useSidebarStatus(profileId?: string) {
             next.groups = Array.isArray(groups) ? groups.length : undefined
             next.rules = Array.isArray(runtime?.rules) ? runtime.rules.length : undefined
             next.version = version?.version
-            if (next.version !== undefined || next.groups !== undefined) {
+            // A partial read can be displayed, but the next poll must retry it.
+            if (runtime && next.version !== undefined && next.groups !== undefined) {
               localMetaCache.current = {
                 key: metaKey,
                 dns: next.dns,

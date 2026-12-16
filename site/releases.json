@@ -1,8 +1,33 @@
 {
   "schemaVersion": 1,
   "repositoryUrl": "https://github.com/haiyangdeng/Relay",
-  "currentVersion": "1.1.0",
+  "currentVersion": "1.2.0",
   "releases": [
+    {
+      "version": "1.2.0",
+      "status": "pending",
+      "minimumOS": "macOS 13 或更高版本",
+      "notes": [
+        "「桌面登录」新增 Claude 和 Antigravity 快捷入口。可用当前本地 HTTP 代理启动 Antigravity，并检查运行中的代理端口。",
+        "优化浅色和深色界面。关闭窗口后，点按 Dock 图标即可重新显示主窗口，代理保持运行。",
+        "修复唤醒时可能误停新代理、窗口设置覆盖托盘改动、代理组筛选混入无关节点及侧栏状态不再刷新等问题。",
+        "Apple Silicon 版已在 macOS 15.7.7 虚拟机验证升级、窗口恢复和代理切换。Intel 版通过 Rosetta 离线组件检查，尚未在 Intel Mac 实测。本次未验证真实 TUN 接管。"
+      ],
+      "assets": [
+        {
+          "arch": "arm64",
+          "label": "Apple Silicon",
+          "filename": "Relay-1.2.0-macOS-arm64.pkg",
+          "buildVersion": "34"
+        },
+        {
+          "arch": "x64",
+          "label": "Intel",
+          "filename": "Relay-1.2.0-macOS-x64.pkg",
+          "buildVersion": "34"
+        }
+      ]
+    },
     {
       "version": "1.1.0",
       "status": "published",

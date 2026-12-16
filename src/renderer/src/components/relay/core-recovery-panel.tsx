@@ -65,7 +65,8 @@ export function RelayCoreRecoveryPanel({
     <section className="relay-panel relay-profiles">
       <h2>核心生命周期与启动记录</h2>
       <p>
-        睡眠时失效未提交凭据并暂停调度；唤醒只复核本次核心。自动重载、重启和直连回退均未启用。启动遗留记录只在核实PID不存在后归档，归档后仍需单独启动。
+        睡眠时暂停调度，唤醒时复核核心。普通本地代理意外退出后，Relay
+        会在确认原实例已停止且满足恢复条件时尝试重启。仅凭一次读取失败不会重启。归档旧记录后仍需单独启动。
       </p>
       <div className="relay-action">
         <button disabled={busy || pending} onClick={() => void run('state')}>
@@ -84,7 +85,7 @@ export function RelayCoreRecoveryPanel({
       {life && (
         <p>
           上次复核：{life.phase} · 隔离核心 {life.observed ? life.core : '尚未复核'} · 本地代理{' '}
-          {life.observed ? life.localProxy : '尚未复核'} · 自动重启关闭
+          {life.observed ? life.localProxy : '尚未复核'}
         </p>
       )}
       {life?.warnings.map((warning) => (

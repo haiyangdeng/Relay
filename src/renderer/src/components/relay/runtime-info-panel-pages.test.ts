@@ -69,6 +69,44 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('Runtime module pages', () => {
+  describe.each([false, true])('with TUN owned and prior ordinary snapshot = %s', (cached) => {
+    it.each(['connections', 'logs', 'network'] as const)(
+      'explains the TUN boundary on %s instead of waiting or reusing ordinary data',
+      (view) => {
+        fixture.snapshot = cached
+          ? { ...snapshot, connectionRates: new Map(), closedConnections: [] }
+          : undefined
+        const html = renderToStaticMarkup(
+          createElement(RelayRuntimeInfoPanel, {
+            busy: true,
+            tunOwned: true,
+            onBusy: vi.fn(),
+            view
+          })
+        )
+        expect(html).not.toMatch(
+          /正在读取|核心状态：running|route\.example|LOG-FIXTURE|interface-fixture/
+        )
+        expect(html).toContain('普通代理')
+        expect(html).toContain('href="#/relay?panel=tun"')
+        expect(html).not.toContain('关闭本次实例全部连接')
+        expect(html.includes('<div hidden=""><section class="relay-probes"')).toBe(
+          view !== 'network'
+        )
+        expect(window.electron.ipcRenderer.invoke).not.toHaveBeenCalled()
+      }
+    )
+  })
+
+  it('keeps the ordinary snapshot during unrelated busy operations', () => {
+    fixture.snapshot = { ...snapshot, connectionRates: new Map(), closedConnections: [] }
+    const html = renderToStaticMarkup(
+      createElement(RelayRuntimeInfoPanel, { busy: true, onBusy: vi.fn(), view: 'logs' })
+    )
+    expect(html).toContain('LOG-FIXTURE')
+    expect(html).not.toContain('查看虚拟网卡状态')
+  })
+
   it('does not invent a zero-traffic topology when the owned core has no connection snapshot', () => {
     fixture.snapshot = {
       ...snapshot,

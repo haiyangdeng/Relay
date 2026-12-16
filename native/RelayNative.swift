@@ -21,6 +21,7 @@ private struct PreviewInput: Decodable {
             results.append(await runRelayDesktopHostSelfTests())
             results.append(await runRelayEdgeToolSelfTests())
             results.append(await runRelayClaudeLauncherSelfTests())
+            results.append(await runRelayAntigravityLauncherSelfTests())
             exit(results.max() ?? 1)
         }
         if args == ["--guard-self-test"] { exit(runGuardSelfTests()) }
@@ -36,6 +37,7 @@ private struct PreviewInput: Decodable {
             results.append(runRelaySystemProxySelfTests())
             results.append(runRelayTunDescriptorSelfTests())
             results.append(await runRelayClaudeLauncherSelfTests())
+            results.append(await runRelayAntigravityLauncherSelfTests())
             exit(results.max() ?? 1)
         }
         do {
@@ -175,6 +177,39 @@ private struct PreviewInput: Decodable {
                     home: URL(fileURLWithPath: actual.home, isDirectory: true),
                     httpPort: input.httpPort,
                     socksPort: input.socksPort,
+                    environment: env
+                )
+                print(try RelayReadOnly.encode(result))
+                return
+            }
+            if args == ["--desktop-apps-status"] {
+                let data = FileHandle.standardInput.readDataToEndOfFile()
+                guard data.count <= 65536 else { throw AssistantError("输入过长。") }
+                let input = try JSONDecoder().decode(RelayDesktopAppsStatusInput.self, from: data)
+                _ = try RelayPreferenceStore(input.context)
+                let report = await MainActor.run {
+                    RelayAntigravityLauncher.inspectDesktopApps(
+                        home: URL(fileURLWithPath: input.context.home, isDirectory: true),
+                        claudeHttpPort: input.claudeHttpPort,
+                        claudeSocksPort: input.claudeSocksPort,
+                        antigravityHttpPort: input.antigravityHttpPort,
+                        includeIcons: input.includeIcons ?? true
+                    )
+                }
+                print(try RelayReadOnly.encode(report))
+                return
+            }
+            if args == ["--antigravity-launch"] {
+                let data = FileHandle.standardInput.readDataToEndOfFile()
+                guard data.count <= 65536 else { throw AssistantError("输入过长。") }
+                let input = try JSONDecoder().decode(RelayAntigravityLaunchInput.self, from: data)
+                let actual = RelayBrowserContract.context(home: try RelayBrowserContract.realHome())
+                guard input.context.home == actual.home, input.context.stateRoot == actual.stateRoot else {
+                    throw AssistantError("只接受当前用户固定数据目录。")
+                }
+                let env = await MainActor.run { RelayAntigravityEnvironment.live }
+                let result = try await RelayAntigravityLauncher.launch(
+                    httpPort: input.httpPort,
                     environment: env
                 )
                 print(try RelayReadOnly.encode(result))

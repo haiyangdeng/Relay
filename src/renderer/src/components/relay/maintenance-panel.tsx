@@ -27,6 +27,7 @@ export function RelayMaintenancePanel({
     active = useRef(false),
     epoch = useRef(0),
     mounted = useRef(true)
+  const canRestore = !!state?.reset && state.reset.phase !== 'restored'
   useEffect(() => {
     const lifecycle = epoch,
       presence = mounted
@@ -37,7 +38,7 @@ export function RelayMaintenancePanel({
     }
   }, [])
   const run = async (action: 'state' | 'reveal' | RelayMaintenanceAction): Promise<void> => {
-    if (active.current || busy) return
+    if (active.current || busy || (action === 'restore-interface' && !canRestore)) return
     active.current = true
     setPending(true)
     onBusy(true)
@@ -162,7 +163,7 @@ export function RelayMaintenancePanel({
         {actions.map((item) => (
           <button
             key={item.action}
-            disabled={busy || pending || (item.action === 'restore-interface' && !state?.reset)}
+            disabled={busy || pending || (item.action === 'restore-interface' && !canRestore)}
             onClick={() => void run(item.action)}
           >
             {item.label}

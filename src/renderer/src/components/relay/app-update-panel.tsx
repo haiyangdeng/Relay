@@ -175,7 +175,7 @@ export function RelayAppUpdatePanel({
           </p>
           <p>
             {!state.configured
-              ? '从本次交付目录取得适配本机架构的归档，核对 SHA256，解压到新目录。正常退出旧版后再启动新版，保留旧 App 以便回退。'
+              ? '选择与本机芯片匹配的 .pkg 安装包并核对 SHA-256。请先从菜单退出 Relay，再打开安装包完成升级。只关闭窗口会让 Relay 继续在后台运行。'
               : state.checkedAt === null
                 ? '尚未完成本次发布检查，不能判断是否为最新版本。'
                 : state.latest

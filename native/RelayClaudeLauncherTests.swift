@@ -90,7 +90,7 @@ func runRelayClaudeLauncherSelfTests() async -> Int32 {
         var launchedEnv: [String: String] = [:]
         var activated = 0
         var processes: [RelayClaudeProcess] = []
-        let mockEnv = RelayClaudeEnvironment(
+        var mockEnv = RelayClaudeEnvironment(
             claudeInstalled: { true },
             runningProcesses: { processes },
             activateRunning: { activated += 1; return true },
@@ -108,6 +108,10 @@ func runRelayClaudeLauncherSelfTests() async -> Int32 {
         processes = [RelayClaudeProcess(pid: 501, executablePath: "/Applications/Claude.app/Contents/MacOS/Claude", arguments: ["/Applications/Claude.app/Contents/MacOS/Claude"] + args)]
         let act = try await RelayClaudeLauncher.launch(home: home, httpPort: 17891, socksPort: 17890, environment: mockEnv)
         check(act.status == "activated" && activated == 1, "activates already-protected Claude on matching port")
+        mockEnv.activateRunning = { false }
+        await rejects("does not report activation when Claude cannot be raised") {
+            _ = try await RelayClaudeLauncher.launch(home: home, httpPort: 17891, socksPort: 17890, environment: mockEnv)
+        }
 
         await rejects("refuses protected Claude locked to different port") {
             _ = try await RelayClaudeLauncher.launch(home: home, httpPort: 17891, socksPort: 17899, environment: mockEnv)

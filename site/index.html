@@ -6,11 +6,11 @@
     <meta name="theme-color" content="#0b1221" />
     <meta
       name="description"
-      content="Relay 是面向 macOS 的网络工作台。管理 Mihomo 代理、订阅与分流，提供 Claude 桌面端断网不直连启动、Claude Code 专用代理与 TUN 支持。V1.1.0 统一 Apple Silicon 与 Intel 构建 30，安装后导入自己的配置即可使用。"
+      content="Relay V1.2.0（构建 34）支持 Apple Silicon 和 Intel Mac。管理 Mihomo 代理、订阅与分流，为 Claude 和 Codex 配置专用代理，从「桌面登录」启动 Claude 和 Antigravity。"
     />
-    <title>Relay V1.1.0 — macOS 代理与 AI 客户端工作区</title>
+    <title>Relay V1.2.0 — macOS 代理与 AI 客户端工作区</title>
     <link rel="canonical" href="https://haiyangdeng.github.io/Relay/" />
-    <meta property="og:title" content="Relay V1.1.0 — 连接，自有方向" />
+    <meta property="og:title" content="Relay V1.2.0 — 连接，自有方向" />
     <meta
       property="og:description"
       content="一个清晰的 macOS 代理工作区：管理配置、节点、连接，以及 AI 客户端的专用代理。"
@@ -70,7 +70,7 @@
           <a href="#features">功能</a><a href="#screenshots">软件截图</a
           ><a href="#downloads">下载</a><a href="#questions">常见问题</a><a href="#support">支持</a>
         </nav>
-        <a class="header-cta" href="#downloads">V1.1.0 <span class="small-dot"></span></a>
+        <a class="header-cta" href="#downloads">V1.2.0 <span class="small-dot"></span></a>
       </div>
     </header>
     <main id="main">
@@ -83,7 +83,7 @@
           </p>
           <div class="hero-actions">
             <a class="button primary" href="#downloads"
-              >下载 V1.1.0 <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg></a
+              >下载 V1.2.0 <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg></a
             ><a class="text-link" href="https://github.com/haiyangdeng/Relay"
               >浏览源码 <span>↗</span></a
             >
@@ -101,23 +101,23 @@
           >
             <img
               src="./assets/screenshots/overview.png"
-              alt="Relay V1.1.0 macOS 应用的概览界面真实截图"
+              alt="Relay V1.0.0 macOS 应用的概览界面真实截图"
               width="2358"
               height="1934"
               fetchpriority="high"
             />
           </a>
           <figcaption class="visual-caption">
-            <span></span>Relay V1.1.0 · 真实软件界面 <a href="#screenshots">查看界面 ↗</a>
+            <span></span>Relay V1.0.0 · 真实软件界面 <a href="#screenshots">查看界面 ↗</a>
           </figcaption>
         </figure>
       </section>
 
       <div class="release-strip container">
         <div>
-          <span class="release-pill">V1.1.0</span>
+          <span class="release-pill">V1.2.0</span>
           <p>
-            准备好下一段连接。<span id="release-strip-note">Apple Silicon 与 Intel · 构建 30</span>
+            准备好下一段连接。<span id="release-strip-note">Apple Silicon 与 Intel · 构建 34</span>
           </p>
         </div>
         <a href="#downloads">查看下载 <span>↗</span></a>
@@ -158,7 +158,10 @@
             <div class="feature-number">03 / WORK</div>
             <svg class="feature-icon icon" aria-hidden="true"><use href="#i-code" /></svg>
             <h3>照顾 AI 工作流</h3>
-            <p>为 Claude 与 Codex 配置专用代理。把客户端配置、浏览器入口与备份恢复集中管理。</p>
+            <p>
+              为 Claude 和 Codex 配置专用代理。在「桌面登录」中启动 Claude 或
+              Antigravity，核对代理状态。
+            </p>
             <div class="feature-tags">
               <span>专用节点</span><span>配置备份</span><span>独立浏览器</span>
             </div>
@@ -176,7 +179,9 @@
             <p class="eyebrow">INSIDE RELAY</p>
             <h2 id="screenshots-title">真实界面，<br />看得见的操作。</h2>
           </div>
-          <p>从工作区概览到 Claude Code 配置，<br />实际运行的 macOS 应用，使用空白配置演示。</p>
+          <p>
+            概览和 Claude Code 配置截图来自 Relay V1.0.0。<br />截图使用空白配置，当前版本界面已有调整。
+          </p>
         </div>
         <figure class="detail-screenshot">
           <a
@@ -187,7 +192,7 @@
             aria-label="查看 Claude Code 配置真实截图原图"
             ><img
               src="./assets/screenshots/configuration.png"
-              alt="Relay V1.1.0 Claude Code 配置界面真实截图"
+              alt="Relay V1.0.0 Claude Code 配置界面真实截图"
               width="2358"
               height="1934"
               loading="lazy"
@@ -318,12 +323,12 @@
           <div>
             <p class="eyebrow">YOUR NEXT CONNECTION</p>
             <h2 id="download-title">为你的 Mac 而来。</h2>
-            <p id="release-description">V1.1.0 · macOS 安装包与完整源码</p>
+            <p id="release-description">V1.2.0 · macOS 安装包与完整源码</p>
           </div>
           <div class="version-picker">
             <label for="release-version">版本</label
             ><select id="release-version">
-              <option value="1.1.0">V1.1.0 · 2026-12-01</option>
+              <option value="1.2.0">V1.2.0 · 构建 34</option>
             </select>
           </div>
         </div>
@@ -339,7 +344,7 @@
             <p>M 系列芯片的 Mac</p>
             <a class="button download-button" role="link" aria-disabled="true" tabindex="-1"
               >待验证发布 <svg class="icon" aria-hidden="true"><use href="#i-download" /></svg></a
-            ><small class="asset-meta">安装包生成后，将在此提供下载及 SHA-256。</small>
+            ><small class="asset-meta">核验完成后可查看安装包和 SHA-256。</small>
             <details class="checksum" hidden>
               <summary>查看 SHA-256</summary>
               <code></code><button type="button" class="copy-checksum">复制校验值</button
@@ -354,7 +359,7 @@
             <p>Intel 处理器的 Mac</p>
             <a class="button download-button" role="link" aria-disabled="true" tabindex="-1"
               >待验证发布 <svg class="icon" aria-hidden="true"><use href="#i-download" /></svg></a
-            ><small class="asset-meta">安装包生成后，将在此提供下载及 SHA-256。</small>
+            ><small class="asset-meta">核验完成后可查看安装包和 SHA-256。</small>
             <details class="checksum" hidden>
               <summary>查看 SHA-256</summary>
               <code></code><button type="button" class="copy-checksum">复制校验值</button
@@ -372,37 +377,45 @@
             初始配置为空，请在「订阅管理」导入自己的 YAML 或订阅。
           </p>
           <p>
-            V1.1.0（构建 30）统一 Apple Silicon 与 Intel 源码。Apple Silicon 已在 macOS 15.7.7
-            虚拟机完成安装、死会话自愈、系统代理、冷/热 TUN 与离线抓包验证；Intel
-            安装包已完成双架构编译、严格签名、AST 准入与载荷核验，原生 Intel Mac 实机运行仍待验收。
+            <strong>升级前</strong> · 请先备份配置，从菜单退出
+            Relay，再打开安装包。只关闭主窗口时，Relay 仍会在后台运行。
           </p>
-          <a id="release-notes-link" href="https://github.com/haiyangdeng/Relay/releases/tag/v1.1.0"
-            >阅读完整版本说明与已知边界 ↗</a
+          <a id="release-notes-link" href="https://github.com/haiyangdeng/Relay/releases/tag/v1.2.0"
+            >查看发行说明、源码与验证范围 ↗</a
           >
         </div>
         <details class="release-notes">
-          <summary><span>V1.1.0 版本内容</span><span aria-hidden="true">＋</span></summary>
+          <summary><span>V1.2.0 版本内容</span><span aria-hidden="true">＋</span></summary>
           <ul id="release-notes-list">
             <li>
-              新增 Claude 桌面端断网不直连安全启动与状态核验（与 Edge
-              桌面专用登录打通），优化核心启动自愈、只读 NTP、系统代理切换延迟及 TUN
-              首次启动速度与跨架构兼容。
+              「桌面登录」新增 Claude 和 Antigravity 快捷入口。可用当前本地 HTTP 代理启动
+              Antigravity，并检查运行中的代理端口。
+            </li>
+            <li>
+              优化浅色和深色界面。关闭窗口后，点按 Dock 图标即可重新显示主窗口，代理保持运行。
+            </li>
+            <li>
+              修复唤醒时可能误停新代理、窗口设置覆盖托盘改动、代理组筛选混入无关节点及侧栏状态不再刷新等问题。
+            </li>
+            <li>
+              Apple Silicon 版已在 macOS 15.7.7 虚拟机验证升级、窗口恢复和代理切换。Intel 版通过
+              Rosetta 离线组件检查，尚未在 Intel Mac 实测。本次未验证真实 TUN 接管。
             </li>
           </ul>
         </details>
         <noscript
           ><p class="scope-note">
             <a
-              href="https://github.com/haiyangdeng/Relay/releases/download/v1.1.0/Relay-1.1.0-macOS-arm64.pkg"
-              >下载 Apple Silicon 构建 30</a
+              href="https://github.com/haiyangdeng/Relay/releases/download/v1.2.0/Relay-1.2.0-macOS-arm64.pkg"
+              >下载 Apple Silicon 构建 34</a
             >
             ·
             <a
-              href="https://github.com/haiyangdeng/Relay/releases/download/v1.1.0/Relay-1.1.0-macOS-x64.pkg"
-              >下载 Intel 构建 30</a
+              href="https://github.com/haiyangdeng/Relay/releases/download/v1.2.0/Relay-1.2.0-macOS-x64.pkg"
+              >下载 Intel 构建 34</a
             >
             ·
-            <a href="https://github.com/haiyangdeng/Relay/releases/download/v1.1.0/SHA256SUMS"
+            <a href="https://github.com/haiyangdeng/Relay/releases/download/v1.2.0/SHA256SUMS"
               >SHA256SUMS</a
             >
           </p></noscript
@@ -516,7 +529,7 @@
           >Mihomo ↗</a
         >
       </div>
-      <p class="footer-note">基于开源，共同改进。<br />GPL-3.0 · V1.1.0</p>
+      <p class="footer-note">基于开源，共同改进。<br />GPL-3.0 · V1.2.0</p>
     </footer>
   </body>
 </html>

@@ -58,12 +58,14 @@ export function RelayCachedProxyGroup({
     }
   }, [])
 
-  const members = group.members.filter((member) =>
-    member.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
-  )
-  const additionalMembers = [...measurements].filter(
-    ([name]) => !group.members.some((member) => member.name === name)
-  )
+  const query = search.trim().toLocaleLowerCase()
+  const members = group.members.filter((member) => member.name.toLocaleLowerCase().includes(query))
+  const declared = new Set(group.members.map((member) => member.name))
+  const additionalMembers = [...measurements].filter(([name]) => {
+    if (declared.has(name)) return false
+    const lower = name.toLocaleLowerCase()
+    return lower.includes(group.memberQuery) && lower.includes(query)
+  })
   const test = async (): Promise<void> => {
     if (locked || !beginProbe()) return
     cancelled.current = false
@@ -232,7 +234,7 @@ export function RelayCachedProxyGroup({
               )
             })}
           </div>
-          {!members.length && (
+          {!members.length && !additionalMembers.length && (
             <p className="px-3 pb-3 text-xs text-default-500">没有匹配的节点。</p>
           )}
           {group.unresolved && (

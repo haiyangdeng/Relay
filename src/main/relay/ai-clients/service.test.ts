@@ -32,6 +32,51 @@ const dedicated: DedicatedListenerSummary = {
 const alwaysLive = vi.fn(async () => true)
 const neverLive = vi.fn(async () => false)
 
+describe('Antigravity proxy selection', () => {
+  const ports = { mixed: 7890, http: 7892, socks: 7891, redir: 0 }
+  it.each([7890, 7892, 17891, undefined])(
+    'selects the first owned HTTP-capable port (%s)',
+    async (live) => {
+      const probe = vi.fn(async (pid: number, port: number) => pid === 4242 && port === live)
+      const service = createAiClientService({
+        state: () => state({ ports, dedicated }),
+        liveListener: probe
+      })
+      expect(await service.antigravityPort()).toBe(live)
+      const order = [7890, 7892, 17891]
+      const index = live === undefined ? -1 : order.indexOf(live)
+      expect(probe.mock.calls.map(([, port]) => port)).toEqual(
+        index < 0 ? order : [...order.slice(0, index + 1), ...order.slice(0, index)]
+      )
+    }
+  )
+
+  it('confirms a slow mixed listener before suggesting a switch to the HTTP port', async () => {
+    const probe = vi
+      .fn(async (pid: number, port: number) => pid === 4242 && port > 0)
+      .mockRejectedValueOnce(new Error('probe timed out'))
+    const service = createAiClientService({
+      state: () => state({ ports, dedicated }),
+      liveListener: probe
+    })
+    expect(await service.antigravityPort()).toBe(7890)
+    expect(probe.mock.calls.map(([, port]) => port)).toEqual([7890, 7892, 7890])
+  })
+
+  it('rejects a positive probe from a replaced instance', async () => {
+    const owner = state({ ports, dedicated })
+    let current = owner
+    const service = createAiClientService({
+      state: () => current,
+      liveListener: async () => {
+        current = { ...owner, instanceId: 'replacement' }
+        return true
+      }
+    })
+    expect(await service.antigravityPort()).toBeUndefined()
+  })
+})
+
 describe('AI client association inspect', () => {
   it('reports live dedicated listeners when the port-ownership probe succeeds', async () => {
     const service = createAiClientService({

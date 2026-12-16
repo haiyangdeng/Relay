@@ -1090,7 +1090,11 @@ beforeEach(async (context) => {
       currentPacURLHashes: [],
       warnings: []
     }))
-  fixture.readCoreSelectionNative.mockReset().mockResolvedValue({ revision: 'a'.repeat(64) })
+  const initialSelectionRead = Promise.withResolvers<void>()
+  fixture.readCoreSelectionNative.mockReset().mockImplementation(async () => {
+    initialSelectionRead.resolve()
+    return { revision: 'a'.repeat(64) }
+  })
   fixture.saveCoreSelectionNative
     .mockReset()
     .mockImplementation(
@@ -1556,7 +1560,11 @@ beforeEach(async (context) => {
     })
   )
   await import('./index')
-  await vi.waitFor(() => expect(fixture.window.loadFile).toHaveBeenCalled())
+  // The private Unix channel starts asynchronously. Wait until the renderer
+  // and shell have requested the initial empty selection before mutating it.
+  await initialSelectionRead.promise
+  expect(fixture.window.loadFile).toHaveBeenCalledOnce()
+  expect(fixture.shellApply).toHaveBeenCalledOnce()
 })
 
 afterEach(async () => {
@@ -2441,15 +2449,30 @@ describe('Relay entry IPC integration with simulated OS adapters', () => {
       expect(fixture.systemProxyNative).not.toHaveBeenCalled()
       expect(fixture.tunOpen).not.toHaveBeenCalled()
     })
-    it('defers a silent launch until first show, without cancelling startup at its initial hide or retrying later', async () => {
-      await saved()
+    it('starts the saved profile once while silent, without waiting for the first show or retrying later', async () => {
+      const profile = await saved()
+      fixture.shellSilentStart = true
+      fixture.shellApply.mockClear()
+      fixture.shellShowWindow.mockClear()
       fixture.shellApply.mockImplementationOnce(async () => {
         fixture.window.isVisible.mockReturnValue(false)
         for (const [name, listener] of fixture.window.on.mock.calls) if (name === 'hide') listener()
       })
       await reboot()
-      await vi.waitFor(() => expect(fixture.shellApply).toHaveBeenCalled())
-      expect(fixture.localStart).not.toHaveBeenCalled()
+      await vi.waitFor(() =>
+        expect(invoke('relayLocalProxyState')).toMatchObject({
+          owned: true,
+          phase: 'running',
+          profileId: profile.id
+        })
+      )
+      expect(fixture.shellApply).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ silentStart: true }),
+        true
+      )
+      expect(fixture.window.isVisible()).toBe(false)
+      expect(fixture.shellShowWindow).not.toHaveBeenCalled()
+      expect(fixture.localStart).toHaveBeenCalledOnce()
       fixture.window.isVisible.mockReturnValue(true)
       for (const [name, listener] of fixture.window.on.mock.calls) if (name === 'show') listener()
       await vi.waitFor(() => expect(fixture.localStart).toHaveBeenCalledOnce())
@@ -2531,6 +2554,34 @@ describe('Relay entry IPC integration with simulated OS adapters', () => {
         'rendererFirstContentReady'
       )
     })
+  })
+  it('abandons startup when the window closes during private browser channel setup', async () => {
+    const binding = await import('./browser-binding')
+    const pending = Promise.withResolvers<boolean>()
+    const start = vi.fn(() => pending.promise)
+    const dispose = vi.fn(async () => {})
+    const create = vi.spyOn(binding, 'createBrowserBindingChannel').mockReturnValueOnce({
+      start,
+      dispose
+    })
+    try {
+      fixture.window.on.mockClear()
+      fixture.window.loadFile.mockClear()
+      fixture.handlers.clear()
+      vi.resetModules()
+      await import('./index')
+      await vi.waitFor(() => expect(start).toHaveBeenCalledOnce())
+      const closed = fixture.window.on.mock.calls.find(([name]) => name === 'closed')?.[1]
+      expect(closed).toBeTypeOf('function')
+      closed()
+      pending.resolve(true)
+      await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce())
+      expect(fixture.window.loadFile).not.toHaveBeenCalled()
+      expect(app.exit).not.toHaveBeenCalled()
+    } finally {
+      pending.resolve(false)
+      create.mockRestore()
+    }
   })
   it('initializes once without silent-start after a delayed first screen and never repeats on refresh', async () => {
     vi.useFakeTimers()
@@ -8073,7 +8124,9 @@ describe('Relay entry IPC integration with simulated OS adapters', () => {
       undefined,
       { http: 18191, socks: 0, mixed: 0, redir: 0 },
       undefined,
-      new Map()
+      new Map(),
+      expect.any(Function),
+      localProxyConfiguration(profileRuntimeSource, 18191, 'off').configuration
     )
     expect(invoke('relayStatus')).toMatchObject({
       coreRunning: true,
@@ -8139,7 +8192,9 @@ describe('Relay entry IPC integration with simulated OS adapters', () => {
       undefined,
       { http: 18191, socks: 0, mixed: 0, redir: 0 },
       undefined,
-      new Map()
+      new Map(),
+      expect.any(Function),
+      localProxyConfiguration(source, 18191, 'profile').configuration
     )
     expect(fixture.confirmRestore).not.toHaveBeenCalled()
     fixture.confirmRestore.mockResolvedValueOnce({ response: 1, checkboxChecked: false })

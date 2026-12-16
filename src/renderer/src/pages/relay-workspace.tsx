@@ -26,6 +26,7 @@ import { RelayDiagnosticsPanel } from '@renderer/components/relay/diagnostics-pa
 import { RelayRecoveryPanel } from '@renderer/components/relay/recovery-panel'
 import { RelayCodePanel } from '@renderer/components/relay/code-panel'
 import { RelayDesktopReadinessPanel } from '@renderer/components/relay/desktop-readiness-panel'
+import { RelayDesktopAppsPanel } from '@renderer/components/relay/desktop-apps-panel'
 import { RelayDesktopSessionPanel } from '@renderer/components/relay/desktop-session-panel'
 import { RelayEdgePanel } from '@renderer/components/relay/edge-panel'
 import { RelayGuardReadinessPanel } from '@renderer/components/relay/guard-readiness-panel'
@@ -52,6 +53,7 @@ import { RelayRulesManager } from '@renderer/components/relay/rules-panel'
 import { adoptRuleState } from '@renderer/utils/relay-rule-editor'
 import { RelayConfigurationEditPanel } from '@renderer/components/relay/configuration-edit-panel'
 import { RelayLocalProxyPanel } from '@renderer/components/relay/local-proxy-panel'
+import '@renderer/components/relay/network-settings.css'
 import { saveLocalProxyPlan } from '@renderer/components/relay/local-proxy-plan-actions'
 import { RelaySmartToolsPanel } from '@renderer/components/relay/smart-tools-panel'
 import { RelayPluginsPanel } from '@renderer/components/relay/plugins-panel'
@@ -2255,6 +2257,7 @@ export default function RelayWorkspace(): React.JSX.Element {
           <RelayRuntimeInfoPanel
             active={['connections', 'logs', 'network'].includes(activePanel) && !!profileInventory}
             state={localState}
+            tunOwned={!!tunState?.owned}
             busy={busy}
             onBusy={setBusy}
             view={
@@ -2305,6 +2308,14 @@ export default function RelayWorkspace(): React.JSX.Element {
           />
         </RelayWorkspaceSection>
         <RelayWorkspaceSection panels={['desktop-login']} active={activePanel}>
+          <RelayDesktopAppsPanel
+            active={activePanel === 'desktop-login'}
+            ready={status?.nativeReady === true}
+            busy={busy}
+            desktopState={desktopState}
+            refreshKey={`${desktopState?.host ?? ''}:${desktopState?.snapshot?.phase ?? ''}:${localState?.phase ?? ''}:${tunState?.phase ?? ''}`}
+            onDesktopAction={(action) => void desktopAction(action)}
+          />
           <RelayEdgePanel
             report={edgeReport}
             notice={edgeNotice}

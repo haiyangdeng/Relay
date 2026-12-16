@@ -248,6 +248,8 @@ const validInvokeChannels = [
   'relayDedicatedInspect',
   'relayClaudeDesktopStatus',
   'relayClaudeDesktopLaunch',
+  'relayDesktopAppsStatus',
+  'relayAntigravityLaunch',
   'relayIsolatedProbeTargets',
   'relayIsolatedProbePrepare',
   'relayIsolatedProbeRun',

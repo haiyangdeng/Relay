@@ -296,9 +296,10 @@ export function RelayConnectionSnapshotTable({
 }
 
 export function RelayRuntimeInfoPanel({
-  busy,
+  busy: operationBusy,
   onBusy,
   state,
+  tunOwned = false,
   logsFirst = false,
   view,
   active = true
@@ -306,10 +307,12 @@ export function RelayRuntimeInfoPanel({
   busy: boolean
   onBusy(value: boolean): void
   state?: LocalProxyState
+  tunOwned?: boolean
   logsFirst?: boolean
   view?: 'connections' | 'logs' | 'network'
   active?: boolean
 }): React.JSX.Element {
+  const busy = operationBusy || tunOwned
   const { appConfig, patchAppConfig } = useAppConfig()
   const [snapshot, setSnapshot] = useState<DisplayedRuntimeSnapshot>(),
     [rate, setRate] = useState<{ download: number; upload: number }>(),
@@ -333,8 +336,8 @@ export function RelayRuntimeInfoPanel({
     mounted = useRef(true)
   useEffect(() => {
     setSelectedConnection(undefined)
-  }, [active, view])
-  const showConnections = !view || view === 'connections'
+  }, [active, view, tunOwned])
+  const showConnections = !tunOwned && (!view || view === 'connections')
   const showNetwork = !view || view === 'network'
   const showLogsFirst = view === 'logs' || (!view && logsFirst)
   const { columns, tableView } = connectionView
@@ -384,14 +387,16 @@ export function RelayRuntimeInfoPanel({
   useEffect(() => {
     const last = parentState.current
     parentState.current = state
+    if (tunOwned) {
+      ++generation.current
+      clear()
+      setNotice('')
+      return
+    }
     if ((!last && !state) || (last && state && sameObservedRuntime(last, state))) return
     ++generation.current
-    if (state && previous.current && !sameObservedRuntime(state, previous.current.state)) {
-      previous.current = undefined
-      setSnapshot(undefined)
-      setRate(undefined)
-    }
-  }, [state])
+    if (state && previous.current && !sameObservedRuntime(state, previous.current.state)) clear()
+  }, [state, tunOwned])
   const read = async (): Promise<void> => {
     if (operation.current || busy || !active) return
     operation.current = true
@@ -451,7 +456,9 @@ export function RelayRuntimeInfoPanel({
     }
   }, [active, view, watching, busy])
   const current =
-    snapshot && (!state || sameObservedRuntime(snapshot.state, state)) ? snapshot : undefined
+    !tunOwned && snapshot && (!state || sameObservedRuntime(snapshot.state, state))
+      ? snapshot
+      : undefined
   const logLines = runtimeLogLines(current, logCursor)
   const topologyConnections = useMemo(
     () => runtimeTopologyConnections(current?.connections?.connections ?? []),
@@ -624,9 +631,7 @@ export function RelayRuntimeInfoPanel({
       aria-busy={pending}
     >
       <div className="relay-runtime-toolbar relay-runtime-heading">
-        <span className="relay-runtime-status">
-          {notice && !current ? '读取失败' : runtimeLabel}
-        </span>
+        <span className="relay-runtime-status">{tunOwned ? '虚拟网卡会话' : runtimeLabel}</span>
         {current?.state.profileName && (
           <span className="relay-runtime-profile">{current.state.profileName}</span>
         )}
@@ -660,12 +665,18 @@ export function RelayRuntimeInfoPanel({
           </button>
         )}
       </div>
-      {notice && (
+      {tunOwned && (
+        <div role="status" className="relay-runtime-empty">
+          此页仅展示普通代理的运行数据。虚拟网卡会话期间暂停读取。
+          <a href="#/relay?panel=tun">查看虚拟网卡状态</a>
+        </div>
+      )}
+      {!tunOwned && notice && (
         <p role="status" className="relay-runtime-notice">
           {notice}
         </p>
       )}
-      {showNetwork && (
+      {showNetwork && !tunOwned && (
         <p className="relay-probe-scope">
           此页只统计经过 Relay 的连接，不包含 Clash Party 的流量。
           {current?.state.httpPort ? ` Relay 代理端口：${current.state.httpPort}。` : ''}
@@ -691,7 +702,7 @@ export function RelayRuntimeInfoPanel({
           </div>
         </div>
       )}
-      {showLogsFirst && logPanel}
+      {!tunOwned && showLogsFirst && logPanel}
       {showConnections && (
         <>
           <div className="relay-runtime-toolbar">
@@ -864,8 +875,8 @@ export function RelayRuntimeInfoPanel({
             )}
         </>
       )}
-      {!view && !logsFirst && logPanel}
-      {selectedConnection && (
+      {!tunOwned && !view && !logsFirst && logPanel}
+      {!tunOwned && selectedConnection && (
         <RelayConnectionDetails
           entry={selectedConnection}
           onClose={() => setSelectedConnection(undefined)}
@@ -886,7 +897,7 @@ export function RelayRuntimeInfoPanel({
           }
         />
       </div>
-      {showNetwork && (
+      {showNetwork && !tunOwned && (
         <>
           {(current?.connections?.connections.length ?? 0) > observedConnectionLimit && (
             <p>拓扑展示当前快照前 {observedConnectionLimit} 条连接。</p>

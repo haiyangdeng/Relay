@@ -26,7 +26,7 @@ const shortcuts = [
   [
     'desktop-login',
     '桌面登录',
-    'Microsoft Edge 登录与默认浏览器恢复',
+    'Claude、Antigravity 启动与 Edge 登录',
     IoLaptopOutline,
     'cyan',
     'symbol'

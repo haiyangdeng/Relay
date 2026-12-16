@@ -1,4 +1,14 @@
-import { writeMaintenancePreview } from './maintenance-preview'
+import { fileURLToPath } from 'node:url'
+import { tsImport } from 'tsx/esm/api'
+
+// Resolve renderer aliases for this import only, including under node --import tsx.
+const { writeMaintenancePreview }: typeof import('./maintenance-preview') = await tsImport(
+  './maintenance-preview.ts',
+  {
+    parentURL: import.meta.url,
+    tsconfig: fileURLToPath(new URL('../../tsconfig.web.json', import.meta.url))
+  }
+)
 
 try {
   const args = process.argv.slice(2)

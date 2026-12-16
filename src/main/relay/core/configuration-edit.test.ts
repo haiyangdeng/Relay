@@ -23,8 +23,16 @@ describe('Sniffer edits in the owned runtime', () => {
         localProxyConfiguration(JSON.stringify({ ...JSON.parse(source), sniffer }), 18191)
       ).toThrow()
     const parsed = JSON.parse(localProxyConfiguration(source, 18191).configuration)
-    parsed.sniffer.sniff.TLS.ports = [443]
+    parsed.sniffer.sniff.TLS.ports = [0]
     expect(() => ownedCoreConfiguration(JSON.stringify(parsed), 'localProxy')).toThrow()
+  })
+  it('normalizes numeric subscription ports before the owned core receives them', () => {
+    const profile = JSON.parse(source)
+    profile.sniffer.sniff.TLS.ports = [443, '8443-8445']
+    const built = localProxyConfiguration(JSON.stringify(profile), 18191)
+    expect(ownedCoreConfiguration(built.configuration, 'localProxy').parsed.sniffer).toMatchObject({
+      sniff: { TLS: { ports: ['443', '8443-8445'] } }
+    })
   })
   it('admits only compiler-verified in-memory rule sets at the final owned HTTP boundary', () => {
     const input = {

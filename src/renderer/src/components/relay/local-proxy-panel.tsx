@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Button, Chip, Switch } from '@heroui/react'
 import SettingCard from '@renderer/components/base/base-setting-card'
-import './network-settings.css'
 import { ownedHealthTestPolicy } from '../../../../shared/relay/health'
 import {
   localCoreLogLevel,

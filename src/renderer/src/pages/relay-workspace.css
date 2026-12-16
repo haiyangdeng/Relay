@@ -656,3 +656,127 @@
     padding: 16px;
   }
 }
+
+.relay-workspace .relay-desktop-apps-header,
+.relay-workspace .relay-app-summary,
+.relay-workspace .relay-app-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.relay-workspace .relay-desktop-apps-header {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.relay-workspace .relay-desktop-apps-header h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.relay-workspace .relay-desktop-apps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 264px), 1fr));
+  gap: 12px;
+}
+.relay-workspace .relay-app-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid hsl(var(--heroui-divider));
+  border-radius: 12px;
+  background: hsl(var(--heroui-content2) / 0.44);
+}
+.relay-workspace .relay-app-icon {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+}
+.relay-workspace span.relay-app-icon {
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  font-size: 21px;
+  font-weight: 650;
+  color: white;
+  background: #4762cd;
+}
+.relay-workspace .relay-app-icon.is-claude {
+  background: #bf5b3e;
+}
+.relay-workspace .relay-app-meta {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.relay-workspace .relay-app-meta strong {
+  font-size: 15px;
+  font-weight: 650;
+}
+.relay-workspace .relay-app-status {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: hsl(var(--heroui-default-600));
+  font-variant-numeric: tabular-nums;
+}
+.relay-workspace .relay-app-status::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: hsl(var(--heroui-default-400));
+}
+.relay-workspace .relay-app-status.is-ok::before {
+  background: hsl(var(--heroui-success));
+}
+.relay-workspace .relay-app-status.is-active::before {
+  background: hsl(var(--heroui-primary));
+}
+.relay-workspace .relay-app-status.is-warn::before {
+  background: hsl(var(--heroui-warning));
+}
+.relay-workspace .relay-app-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+}
+.relay-workspace .relay-desktop-apps button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 30px;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 550;
+  color: hsl(var(--heroui-foreground));
+  background: hsl(var(--heroui-content1));
+  border: 1px solid hsl(var(--heroui-divider));
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.relay-workspace .relay-desktop-apps button:not(:disabled):hover {
+  background: hsl(var(--heroui-default-200));
+}
+.relay-workspace .relay-desktop-apps button.is-primary {
+  background: hsl(var(--heroui-primary));
+  color: hsl(var(--heroui-primary-foreground));
+  border-color: transparent;
+}
+.relay-workspace .relay-desktop-apps button.is-primary:not(:disabled):hover {
+  background: hsl(var(--heroui-primary) / 0.88);
+}
+.relay-workspace .relay-desktop-apps button:disabled {
+  cursor: not-allowed;
+}
+.relay-workspace .relay-desktop-apps-notice {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}

@@ -1,18 +1,137 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { OwnedCoreObservation } from '../../../shared/relay/lifecycle'
-import { createCoreLifecycle } from './lifecycle'
+import { captureExitedProxyRecovery, createCoreLifecycle } from './lifecycle'
 
-function fixture() {
+function fixture(captureAwakeRecovery?: () => () => Promise<boolean>) {
   const adapters = {
     invalidate: vi.fn(),
     pauseScheduling: vi.fn(async () => {}),
     resumeScheduling: vi.fn(),
     observeCore: vi.fn(async (): Promise<OwnedCoreObservation> => 'none'),
     observeProxy: vi.fn(async (): Promise<OwnedCoreObservation> => 'running'),
+    proxyInstanceId: vi.fn((): string | undefined => 'A'),
+    captureAwakeRecovery,
+    onAwakeHealthy: vi.fn(async (_sameInstance: boolean) => {}),
     notify: vi.fn()
   }
   return { adapters, manager: createCoreLifecycle(adapters) }
 }
+describe('Recovery of an exited ordinary proxy', () => {
+  const exited = {
+    instanceId: 'A',
+    lifetime: 'main',
+    phase: 'failed',
+    owned: true,
+    pending: false,
+    uncertain: false,
+    traffic: 'inactive'
+  } as const
+  it.each([
+    { ...exited, instanceId: 'B', phase: 'running', traffic: 'listening' },
+    { ...exited, instanceId: 'B' },
+    { ...exited, instanceId: undefined, owned: false, phase: 'idle' },
+    { ...exited, lifetime: 'persistent' },
+    { ...exited, uncertain: true },
+    { ...exited, pending: true },
+    { ...exited, traffic: 'unconfirmed' }
+  ] as const)('discards stale or unsafe delayed recovery for %o', async (after) => {
+    vi.useFakeTimers()
+    try {
+      let state: typeof exited | typeof after = exited
+      const proxy = { state: () => state, whenIdle: async () => {} }
+      const restart = vi.fn(async () => true)
+      setTimeout(
+        captureExitedProxyRecovery(proxy, () => true, restart),
+        1500
+      )
+      state = after
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(restart).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('checks the owner and recovery permission again after awaiting ongoing work', async () => {
+    let allowed = true
+    let instanceId = 'A'
+    const proxy = {
+      state: () => ({ ...exited, instanceId }),
+      whenIdle: vi.fn(async () => {})
+    }
+    const restart = vi.fn(async () => true)
+    const capture = () => captureExitedProxyRecovery(proxy, () => allowed, restart)
+    proxy.whenIdle.mockImplementationOnce(async () => {
+      instanceId = 'B'
+    })
+    expect(await capture()()).toBe(false)
+    proxy.whenIdle.mockImplementationOnce(async () => {
+      allowed = false
+    })
+    expect(await capture()()).toBe(false)
+    expect(restart).not.toHaveBeenCalled()
+  })
+  it('rechecks a transient wake timeout and resumes the healthy proxy without stopping it', async () => {
+    const restart = vi.fn(async () => true)
+    const f = fixture(() => restart)
+    f.adapters.observeProxy.mockRejectedValueOnce(new Error('rules timed out'))
+    await f.manager.suspend()
+    await f.manager.resume()
+    expect(f.adapters.observeProxy).toHaveBeenCalledTimes(2)
+    expect(restart).not.toHaveBeenCalled()
+    expect(f.adapters.onAwakeHealthy).toHaveBeenCalledExactlyOnceWith(true)
+    expect(f.adapters.resumeScheduling).toHaveBeenCalledOnce()
+  })
+  it('refreshes status without flushing connections of a replacement seen on the wake retry', async () => {
+    const restart = vi.fn(async () => true)
+    const f = fixture(() => restart)
+    f.adapters.observeProxy.mockImplementationOnce(async () => {
+      f.adapters.proxyInstanceId.mockReturnValue('B')
+      throw new Error('owner changed')
+    })
+    await f.manager.suspend()
+    await f.manager.resume()
+    expect(f.adapters.observeProxy).toHaveBeenCalledTimes(2)
+    expect(restart).not.toHaveBeenCalled()
+    expect(f.adapters.onAwakeHealthy).toHaveBeenCalledExactlyOnceWith(false)
+    expect(f.adapters.resumeScheduling).toHaveBeenCalledOnce()
+  })
+  it('keeps the original pre-sleep identity when sleep notifications repeat', async () => {
+    const f = fixture()
+    await f.manager.suspend()
+    f.adapters.proxyInstanceId.mockReturnValue('B')
+    await f.manager.suspend()
+    await f.manager.resume()
+    expect(f.adapters.onAwakeHealthy).toHaveBeenCalledExactlyOnceWith(false)
+  })
+  it('keeps an unconfirmed owner after a second failed wake probe', async () => {
+    const restart = vi.fn(async () => true)
+    const f = fixture(() => restart)
+    f.adapters.observeProxy.mockRejectedValue(new Error('private API unavailable'))
+    await f.manager.suspend()
+    await f.manager.resume()
+    expect(f.manager.state()).toMatchObject({ phase: 'attention', localProxy: 'unconfirmed' })
+    expect(f.adapters.observeProxy).toHaveBeenCalledTimes(2)
+    expect(restart).not.toHaveBeenCalled()
+    expect(f.adapters.resumeScheduling).not.toHaveBeenCalled()
+  })
+  it('still recovers a confirmed ordinary proxy exit on wake', async () => {
+    let instanceId = 'A'
+    const proxy = { state: () => ({ ...exited, instanceId }), whenIdle: async () => {} }
+    const restart = vi.fn(async (_instanceId: string) => {
+      instanceId = 'B'
+      return true
+    })
+    const f = fixture(() => captureExitedProxyRecovery(proxy, () => true, restart))
+    f.adapters.proxyInstanceId.mockImplementation(() => instanceId)
+    f.adapters.observeProxy.mockResolvedValue('unexpectedExit')
+    await f.manager.suspend()
+    await f.manager.resume()
+    expect(restart).toHaveBeenCalledExactlyOnceWith('A')
+    expect(f.adapters.onAwakeHealthy).toHaveBeenCalledExactlyOnceWith(false)
+    expect(f.manager.state()).toMatchObject({ phase: 'awake', localProxy: 'running' })
+    expect(f.adapters.resumeScheduling).toHaveBeenCalledOnce()
+  })
+})
 describe('Owned power lifecycle with observation-only resume', () => {
   it('pauses live scheduling before a manual failed recheck instead of merely reporting it paused', async () => {
     const f = fixture()

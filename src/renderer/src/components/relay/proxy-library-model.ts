@@ -11,6 +11,7 @@ export interface CachedProxyGroup {
   type: string
   typeLabel: string
   members: CachedProxyMember[]
+  memberQuery: string
   totalMembers: number
   providers: string[]
   hidden: boolean
@@ -89,18 +90,18 @@ export function cachedProxyGroups(
         (!Array.isArray(group.use) || group.use.length !== providers.length))
     )
       unresolvedReasons.push('成员声明格式需要检查')
-    const visibleMembers =
-      !query || group.name.toLocaleLowerCase().includes(query)
-        ? members
-        : members.filter((member) => member.name.toLocaleLowerCase().includes(query))
-    if (query && !group.name.toLocaleLowerCase().includes(query) && !visibleMembers.length)
-      return []
+    const memberQuery = query && !group.name.toLocaleLowerCase().includes(query) ? query : ''
+    const visibleMembers = memberQuery
+      ? members.filter((member) => member.name.toLocaleLowerCase().includes(memberQuery))
+      : members
+    if (memberQuery && !visibleMembers.length) return []
     return [
       {
         name: group.name,
         type,
         typeLabel: Object.hasOwn(groupTypeLabels, type) ? groupTypeLabels[type] : '其他代理组',
         members: visibleMembers,
+        memberQuery,
         totalMembers: members.length,
         providers,
         hidden: group.hidden === true,

@@ -372,7 +372,9 @@ enum RelayClaudeLauncher {
             guard current.matchesExpectedProxy else {
                 throw AssistantError("当前 Claude 桌面端锁定在旧端口（\(current.runningProxyServer ?? "未知")），请先退出 Claude（⌘Q）后再以当前专用代理启动。")
             }
-            _ = environment.activateRunning()
+            guard environment.activateRunning() else {
+                throw AssistantError("未能切换到 Claude，请刷新应用状态。")
+            }
             return RelayClaudeLaunchResult(
                 status: "activated",
                 proxyServer: server,

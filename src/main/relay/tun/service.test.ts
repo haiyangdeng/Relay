@@ -828,6 +828,17 @@ describe('Mihomo-owned TUN session orchestration', () => {
     const configuration = {
       ...JSON.parse(f.evidence.configuration),
       'mixed-port': 17888,
+      listeners: [
+        { name: 'relay-ai-http', type: 'http', port: 17891, listen: '127.0.0.1', proxy: 'NodeA' },
+        {
+          name: 'relay-ai-socks',
+          type: 'socks',
+          port: 17890,
+          listen: '127.0.0.1',
+          proxy: 'NodeA',
+          udp: false
+        }
+      ],
       rules: Array.from(
         { length: 4500 },
         (_, index) => `DOMAIN,${'a'.repeat(50)}.${'b'.repeat(50)}.${index}.example,REJECT`
@@ -847,6 +858,11 @@ describe('Mihomo-owned TUN session orchestration', () => {
     expect(f.host.inspect).toHaveBeenCalledOnce()
     expect(f.host.runtimeReader).toBeUndefined()
     expect(f.service.systemProxyListener(sessionId)).toEqual({ httpPort: 17888, mixedPort: 17888 })
+    expect(f.service.desktopAppListeners(sessionId)).toMatchObject({
+      mixedPort: 17888,
+      dedicated: { httpPort: 17891, socksPort: 17890 }
+    })
+    expect(() => f.service.desktopAppListeners('other-session')).toThrow('监听尚未确认')
     expect(() => f.service.systemProxyListener('other-session')).toThrow('监听尚未确认')
     f.setObserved(f.report('unknown'))
     await f.service.inspect()

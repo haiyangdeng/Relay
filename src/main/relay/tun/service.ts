@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto'
 import { lstat, realpath } from 'fs/promises'
 import { projectProxyGroups } from '../clash-backend'
+import { controlledListeners } from '../core/dedicated-listeners'
 import { validateCoreMode } from '../../../shared/relay/core'
 import { localProxyPort } from '../../../shared/relay/local-proxy'
 import type { TrafficUsageConnectionSnapshot } from '../../../shared/trafficUsage'
@@ -1103,6 +1104,23 @@ export function createTunSessionService(adapters: {
     },
     confirm: (report) => adapters.confirmRuleProvider?.(report) ?? Promise.resolve(false)
   })
+  const listenerConfig = (sessionId: string | undefined): Record<string, unknown> => {
+    const active = loaded
+    if (
+      !active ||
+      active.host !== host ||
+      binding?.sessionId !== sessionId ||
+      active.binding.sessionId !== sessionId ||
+      busy ||
+      closing ||
+      revoking ||
+      phase !== 'active' ||
+      latest?.phase !== 'active'
+    )
+      throw new Error('TUN 的代理监听尚未确认。')
+    // Only the active session's verified launch configuration describes its listeners.
+    return JSON.parse(active.configuration)
+  }
   const proxyPageOwner = () => {
     const active = loaded
     if (
@@ -1258,23 +1276,24 @@ export function createTunSessionService(adapters: {
       }
     },
     state,
+    desktopAppListeners(sessionId: string | undefined) {
+      const config = listenerConfig(sessionId)
+      // TUN omits the HTTP-only listener's unused UDP field when projecting the plan.
+      const listeners = Array.isArray(config.listeners)
+        ? config.listeners.map((entry) =>
+            entry?.type === 'http' && !Object.hasOwn(entry, 'udp')
+              ? { ...entry, udp: false }
+              : entry
+          )
+        : []
+      return {
+        httpPort: config.port ? localProxyPort(config.port) : undefined,
+        mixedPort: config['mixed-port'] ? localProxyPort(config['mixed-port']) : undefined,
+        dedicated: controlledListeners(listeners)
+      }
+    },
     systemProxyListener(sessionId: string | undefined): { httpPort: number; mixedPort?: number } {
-      const active = loaded
-      if (
-        !active ||
-        active.host !== host ||
-        binding?.sessionId !== sessionId ||
-        active.binding.sessionId !== sessionId ||
-        busy ||
-        closing ||
-        revoking ||
-        phase !== 'active' ||
-        latest?.phase !== 'active'
-      )
-        throw new Error('TUN 的代理监听尚未确认。')
-      // The native receipt binds this session to these exact launch bytes.
-      // System proxy needs its ordinary ports, even when runtime export is unavailable.
-      const config: Record<string, unknown> = JSON.parse(active.configuration)
+      const config = listenerConfig(sessionId)
       const mixedPort = config['mixed-port'] ? localProxyPort(config['mixed-port']) : undefined
       return { httpPort: localProxyPort(config.port || mixedPort), mixedPort }
     },

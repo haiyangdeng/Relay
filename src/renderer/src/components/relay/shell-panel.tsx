@@ -40,6 +40,7 @@ export function RelayShellPanel({
   onBusy(value: boolean): void
 }): React.JSX.Element {
   const [draft, setDraft] = useState<RelayShellSettings>(defaultShellSettings()),
+    [baseRevision, setBaseRevision] = useState<string>(),
     [report, setReport] = useState<RelayShellState>(),
     [pending, setPending] = useState(false),
     [notice, setNotice] = useState(''),
@@ -52,6 +53,9 @@ export function RelayShellPanel({
     themeEpoch = useRef(0),
     draftRevision = useRef(0),
     operation = useRef(false)
+  const ready = !!(report?.initialized && !report.pending && !report.uncertain),
+    conflict = !!report && report.revision !== baseRevision,
+    canSave = ready && baseRevision !== undefined && !conflict
   useEffect(() => {
     const clear = (): void => {
       ++themeEpoch.current
@@ -67,21 +71,19 @@ export function RelayShellPanel({
   const run = async (
     action: 'read' | 'initialize' | 'save' | RelayShellActionRequest
   ): Promise<void> => {
-    if (busy || operation.current) return
+    if (busy || operation.current || (action === 'save' && !canSave)) return
     operation.current = true
     setPending(true)
     onBusy(true)
-    const revision = report?.revision
     setReport(undefined)
     try {
       let next: RelayShellState
       let outcome: unknown
       let restartResult: RelayShellRestartResult | undefined
       if (action === 'save') {
-        if (revision === undefined) throw new Error('请先读取设置。')
         next = (await window.electron.ipcRenderer.invoke('relayShellSave', {
           settings: draft,
-          revision
+          revision: baseRevision
         })) as RelayShellState
       } else if (action === 'read' || action === 'initialize') {
         next = (await window.electron.ipcRenderer.invoke(
@@ -105,6 +107,7 @@ export function RelayShellPanel({
       if (action === 'read' || action === 'initialize' || action === 'save') {
         ++draftRevision.current
         setDraft(next.settings)
+        setBaseRevision(next.revision)
       }
       if (action === 'read' || action === 'initialize') {
         setThemeId('')
@@ -156,7 +159,6 @@ export function RelayShellPanel({
     }
   }
   const locked = busy || pending,
-    ready = !!(report?.initialized && !report.pending && !report.uncertain),
     update = (next: Partial<RelayShellSettings>): void => {
       ++draftRevision.current
       setDraft({ ...draft, ...next })
@@ -739,10 +741,15 @@ export function RelayShellPanel({
         ))}
       </fieldset>
       <div className="relay-action">
-        <button disabled={locked || !ready} onClick={() => void run('save')}>
+        <button disabled={locked || !canSave} onClick={() => void run('save')}>
           保存并应用窗口设置
         </button>
       </div>
+      {conflict && (
+        <p role="alert">
+          当前草稿与已保存的窗口设置版本不一致。请先记下改动，重新读取窗口设置后再编辑。
+        </p>
+      )}
       {report?.warnings.map((warning) => (
         <p key={warning}>{warning}</p>
       ))}

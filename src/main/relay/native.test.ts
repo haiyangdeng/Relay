@@ -15,6 +15,8 @@ import {
   prepareCodeNative,
   applyCodeNative,
   desktopReadinessNative,
+  antigravityLaunchNative,
+  claudeDesktopLaunchNative,
   inspectEdgeNative,
   openEdgeToolNative,
   guardReadinessNative
@@ -95,6 +97,27 @@ describe('Fixed native command bridge', () => {
       '不一致'
     )
   })
+  it.each([
+    ['--claude-desktop-launch', claudeDesktopLaunchNative],
+    ['--antigravity-launch', antigravityLaunchNative]
+  ] as const)(
+    'allows cold starts and reports an unconfirmed result for %s',
+    async (flag, launch) => {
+      mock.execFile.mockImplementation((_path, _args, _options, done) => {
+        queueMicrotask(() => done(new Error('timeout'), '', ''))
+        return { stdin: { end: vi.fn(), on: vi.fn() } }
+      })
+      const context = {
+        home: '/fixture/home',
+        stateRoot: '/fixture/home/Library/Application Support/Relay-Preview'
+      }
+      await expect(launch('/fixture/RelayNative', context, { httpPort: 17891 })).rejects.toThrow(
+        '未能确认启动结果，请刷新并核对应用状态。'
+      )
+      expect(mock.execFile.mock.calls[0][1]).toEqual([flag])
+      expect(mock.execFile.mock.calls[0][2].timeout).toBe(60000)
+    }
+  )
   it('uses one fixed desktop inspection operation and rejects permission claims', async () => {
     const end = vi.fn()
     mock.execFile.mockImplementation((_path, _args, _options, done) => {

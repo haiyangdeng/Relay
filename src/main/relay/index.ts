@@ -92,6 +92,8 @@ import {
   desktopReadinessNative,
   claudeDesktopStatusNative,
   claudeDesktopLaunchNative,
+  desktopAppsStatusNative,
+  antigravityLaunchNative,
   inspectEdgeNative,
   openEdgeToolNative,
   guardReadinessNative,
@@ -274,7 +276,7 @@ import {
 } from './configuration/core-snapshot-prototype'
 import { runConfigurationScript } from './configuration/script'
 import { checkCompleteConfiguration } from './configuration/checker'
-import { createCoreLifecycle } from './core/lifecycle'
+import { captureExitedProxyRecovery, createCoreLifecycle } from './core/lifecycle'
 import { createCoreRecordRecovery } from './core/record-recovery'
 import { createCoreSelectionService } from './core/selection'
 import { createSystemProxyService } from './system-proxy/service'
@@ -2048,9 +2050,18 @@ app
         return false
       }
     }
+    const canRecoverLocalProxy = (): boolean =>
+      !automaticUninstallRequested &&
+      !quitAfterRestore &&
+      !shellQuitting &&
+      coreLifecycle.state().phase !== 'asleep' &&
+      !tunSession.state().owned &&
+      !tunHandoff.isBusy()
     const restoreSystemProxyIfOwnedDead = async (): Promise<void> => {
       try {
         await systemProxy.whenIdle()
+        const local = localProxy.state()
+        if (!canRecoverLocalProxy() || local.pending || local.traffic !== 'inactive') return
         const sysState = systemProxy.state()
         if (sysState.report?.status !== 'active' || !sysState.report.recordID) return
         const prepared = await systemProxy.prepareRestore()
@@ -2059,23 +2070,11 @@ app
         // Best-effort fallback to avoid blackholing traffic when proxy cannot recover.
       }
     }
-    const restartDeadLocalProxy = async (reason: string): Promise<boolean> => {
-      if (
-        automaticUninstallRequested ||
-        quitAfterRestore ||
-        shellQuitting ||
-        tunSession.state().owned ||
-        tunHandoff.isBusy()
-      )
-        return false
+    const restartDeadLocalProxy = async (reason: string, instanceId: string): Promise<boolean> => {
       try {
-        await localProxy.whenIdle()
-        const current = localProxy.state()
-        if (current.owned && current.instanceId) {
-          await localProxy
-            .action({ action: 'stop', instanceId: current.instanceId })
-            .catch(() => {})
-        }
+        const stopped = await localProxy.action({ action: 'stop', instanceId })
+        if (stopped.status !== 'stopped') throw new Error('退出实例尚未完成清理。')
+        if (!canRecoverLocalProxy()) return false
         const live = backgroundStartupContext()
         const selection = await coreSelection.readPreferred()
         if (!selection) {
@@ -2134,23 +2133,23 @@ app
       await restoreSystemProxyIfOwnedDead()
       return false
     }
+    const captureLocalRecovery = (reason: 'unexpected-exit' | 'resume') =>
+      captureExitedProxyRecovery(localProxy, canRecoverLocalProxy, (instanceId) =>
+        restartDeadLocalProxy(reason, instanceId)
+      )
     triggerUnexpectedLocalProxyRecovery = (): void => {
       const nowMs = Date.now()
       if (
         unexpectedExitRecoveryPending ||
         nowMs - lastUnexpectedExitAttemptAt < 15000 ||
-        coreLifecycle.state().phase === 'asleep' ||
-        automaticUninstallRequested ||
-        quitAfterRestore ||
-        shellQuitting ||
-        tunSession.state().owned ||
-        tunHandoff.isBusy()
+        !canRecoverLocalProxy()
       )
         return
       unexpectedExitRecoveryPending = true
       lastUnexpectedExitAttemptAt = nowMs
+      const recover = captureLocalRecovery('unexpected-exit')
       setTimeout(() => {
-        void restartDeadLocalProxy('unexpected-exit').finally(() => {
+        void recover().finally(() => {
           unexpectedExitRecoveryPending = false
         })
       }, 1500)
@@ -2178,6 +2177,7 @@ app
         pluginScheduler.resume()
       },
       observeCore: () => core.observeOwned(),
+      proxyInstanceId: () => localProxy.state().instanceId,
       observeProxy: async () => {
         await localProxy.whenIdle()
         const state = localProxy.state()
@@ -2189,11 +2189,11 @@ app
         if (!localProxy.state().owned && !tunSession.state().owned) return
         await new Promise((resolve) => setTimeout(resolve, 2000))
       },
-      onAwakeHealthy: async () => {
-        await localProxy.closeAllConnections().catch(() => {})
+      onAwakeHealthy: async (sameInstance) => {
+        if (sameInstance) await localProxy.closeAllConnections().catch(() => {})
         if (!systemProxy.isBusy()) void systemProxy.inspect().catch(() => {})
       },
-      onAwakeDeadProxy: () => restartDeadLocalProxy('resume'),
+      captureAwakeRecovery: () => captureLocalRecovery('resume'),
       notify: notifyClash
     })
     let lastUnlockFlushAt = 0
@@ -5314,6 +5314,8 @@ app
       'relayDedicatedInspect',
       'relayClaudeDesktopStatus',
       'relayClaudeDesktopLaunch',
+      'relayDesktopAppsStatus',
+      'relayAntigravityLaunch',
       'relayIsolatedProbeTargets',
       'relayIsolatedProbePrepare',
       'relayIsolatedProbeRun',
@@ -7095,7 +7097,7 @@ app
         const tun = tunSession.state()
         if (!tun.owned || tun.phase !== 'active') return undefined
         try {
-          const saved = (await localProxyPlanStore.read(() => {})).document.dedicated
+          const saved = tunSession.desktopAppListeners(tun.sessionId).dedicated
           if (!saved?.httpPort) return undefined
           await verifyProxyTarget({ host: '127.0.0.1', port: saved.httpPort })
           const socksUp = saved.socksPort
@@ -7103,6 +7105,14 @@ app
                 .then(() => true)
                 .catch(() => false)
             : false
+          const current = tunSession.state()
+          if (
+            !current.owned ||
+            current.pending ||
+            current.phase !== 'active' ||
+            current.sessionId !== tun.sessionId
+          )
+            return undefined
           return {
             httpPort: saved.httpPort,
             ...(socksUp && saved.socksPort ? { socksPort: saved.socksPort } : {})
@@ -7138,6 +7148,99 @@ app
           'Relay 固定节点专用监听未运行；请先在“本地代理”开启 AI 专用监听并启动核心（普通或 TUN 模式均可），再安全启动 Claude（断网不直连）。'
         )
       return claudeDesktopLaunchNative(nativePath(), stateContext(), live)
+    })
+    const liveProxyPortForAntigravity = async (): Promise<number | undefined> => {
+      if (localProxy.state().owned) return aiClients.antigravityPort()
+      const tun = tunSession.state()
+      if (!tun.owned || tun.phase !== 'active') return undefined
+      try {
+        const { mixedPort, httpPort, dedicated } = tunSession.desktopAppListeners(tun.sessionId)
+        for (const port of [mixedPort, httpPort, dedicated?.httpPort]) {
+          if (!port) continue
+          const live = await verifyProxyTarget({ host: '127.0.0.1', port })
+            .then(() => true)
+            .catch(() => false)
+          if (live) {
+            const current = tunSession.state()
+            return current.owned &&
+              !current.pending &&
+              current.phase === 'active' &&
+              current.sessionId === tun.sessionId
+              ? port
+              : undefined
+          }
+        }
+      } catch {
+        return undefined
+      }
+      return undefined
+    }
+    const cachedDesktopAppIcons: { claude: string | null; antigravity: string | null } = {
+      claude: null,
+      antigravity: null
+    }
+    ipcMain.handle('relayDesktopAppsStatus', async (event, input: unknown) => {
+      trusted(event)
+      if (input !== undefined) throw new Error('桌面应用状态查询不接受参数。')
+      const [liveClaude, liveAntigravityPort, planDoc] = await Promise.all([
+        liveDedicatedForClaude(),
+        liveProxyPortForAntigravity(),
+        localProxyPlanStore
+          .read(() => {})
+          .then((record) => record.document)
+          .catch(() => undefined)
+      ])
+      const claudeTarget = liveClaude ?? planDoc?.dedicated
+      const antigravityPort =
+        liveAntigravityPort ??
+        (planDoc?.ports?.mixed && planDoc.ports.mixed >= 1024
+          ? planDoc.ports.mixed
+          : planDoc?.ports?.http && planDoc.ports.http >= 1024
+            ? planDoc.ports.http
+            : planDoc?.httpPort && planDoc.httpPort >= 1024
+              ? planDoc.httpPort
+              : planDoc?.dedicated?.httpPort)
+      const needIcons = !cachedDesktopAppIcons.claude || !cachedDesktopAppIcons.antigravity
+      const report = await desktopAppsStatusNative(nativePath(), stateContext(), {
+        ...(claudeTarget?.httpPort ? { claudeHttpPort: claudeTarget.httpPort } : {}),
+        ...(claudeTarget?.socksPort ? { claudeSocksPort: claudeTarget.socksPort } : {}),
+        ...(antigravityPort ? { antigravityHttpPort: antigravityPort } : {}),
+        includeIcons: needIcons
+      })
+      if (report.claude.installed) {
+        if (report.claude.iconDataUrl) cachedDesktopAppIcons.claude = report.claude.iconDataUrl
+      } else {
+        cachedDesktopAppIcons.claude = null
+      }
+      if (report.antigravity.installed) {
+        if (report.antigravity.iconDataUrl)
+          cachedDesktopAppIcons.antigravity = report.antigravity.iconDataUrl
+      } else {
+        cachedDesktopAppIcons.antigravity = null
+      }
+      return {
+        ...report,
+        claude: {
+          ...report.claude,
+          iconDataUrl: report.claude.installed ? cachedDesktopAppIcons.claude : null
+        },
+        antigravity: {
+          ...report.antigravity,
+          iconDataUrl: report.antigravity.installed ? cachedDesktopAppIcons.antigravity : null
+        },
+        claudeProxyLive: !!liveClaude,
+        antigravityProxyLive: liveAntigravityPort !== undefined
+      }
+    })
+    ipcMain.handle('relayAntigravityLaunch', async (event, input: unknown) => {
+      trusted(event)
+      if (input !== undefined) throw new Error('Antigravity 启动不接受外部参数。')
+      if (automaticUninstallRequested || quitAfterRestore || shellQuitting)
+        throw new Error('Relay 正在退出，未启动 Antigravity。')
+      const httpPort = await liveProxyPortForAntigravity()
+      if (!httpPort)
+        throw new Error('Relay 本地代理未运行；请先启动代理核心，再从这里启动 Antigravity。')
+      return antigravityLaunchNative(nativePath(), stateContext(), { httpPort })
     })
     const historyService = trafficHistory
     if (!historyService) throw new Error('历史服务尚未初始化。')
@@ -8583,6 +8686,12 @@ app
       window.webContents.send('openPluginFile', { pending: descriptorInbox.hasPending() })
     }
     browserBindingReady = await browserBinding.start()
+    // A final close can dispose the window while the private channel is opening.
+    if (!window || window.isDestroyed()) {
+      browserBindingReady = false
+      await browserBinding.dispose()
+      return
+    }
     if (!browserBindingReady)
       console.warn('Relay专用浏览器通道未就绪；保留普通代理，浏览器和Claude配置入口拒绝操作。')
     geometryHost.attach(window)

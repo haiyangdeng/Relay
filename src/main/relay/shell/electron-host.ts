@@ -772,6 +772,13 @@ export function createElectronShellHost(adapters: {
   const refreshTrayAppearance = (): void => {
     if (!disposed && tray && !tray.isDestroyed()) updateMenuSafely()
   }
+  const onActivate = (): void => {
+    // A Dock click always restores the main window, even when a floating window
+    // is visible or the tray is configured to toggle visibility.
+    if (disposed || adapters.canPerform?.() === false) return
+    showWindow()
+  }
+  app.on('activate', onActivate)
   nativeTheme.on('updated', refreshTrayAppearance)
   return {
     refreshMenu: updateMenuSafely,
@@ -984,6 +991,7 @@ export function createElectronShellHost(adapters: {
     shouldHideOnClose: () => closeToTray && !!tray && !tray.isDestroyed(),
     dispose() {
       disposed = true
+      app.removeListener('activate', onActivate)
       nativeTheme.removeListener('updated', refreshTrayAppearance)
       trayFrames.cancel()
       ++floatingStyleEpoch

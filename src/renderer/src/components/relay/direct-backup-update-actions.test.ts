@@ -1,5 +1,6 @@
 import { isValidElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defaultShellSettings } from '../../../../shared/relay/shell'
 import { RelayUpdatePanel } from './update-panel'
 import { RelayAppUpdatePanel } from './app-update-panel'
 import { RelayRemoteBackupPanel } from './backup-remote-panel'
@@ -8,6 +9,7 @@ import { RelayWebdavDirectoryPanel } from './webdav-directory-panel'
 import { RelayBackupAccountPanel } from './backup-account-panel'
 import { RelayBackupPanel } from './backup-panel'
 import { RelayMaintenancePanel } from './maintenance-panel'
+import { RelayShellPanel } from './shell-panel'
 
 const hooks = vi.hoisted(() => ({
   slots: [] as unknown[],
@@ -53,13 +55,16 @@ function content(node: ReactNode): string {
   if (isValidElement<{ children?: ReactNode }>(node)) return content(node.props.children)
   return ''
 }
-function button(tree: ReactNode, label: string): () => void {
+function buttonProps(tree: ReactNode, label: string): Record<string, unknown> {
   const found = elements(tree).find(
     (item) => item.type === 'button' && content(item.props.children as ReactNode) === label
   )
   expect(found, label).toBeDefined()
   if (!found) throw new Error(label)
-  return found.props.onClick as () => void
+  return found.props
+}
+function button(tree: ReactNode, label: string): () => void {
+  return buttonProps(tree, label).onClick as () => void
 }
 function render(component: () => ReactNode): ReactNode {
   hooks.cursor = 0
@@ -128,6 +133,68 @@ function environment(handler: (channel: string, request?: unknown) => Promise<un
   return { invoke, events, onBusy }
 }
 
+describe('Window setting drafts', () => {
+  it.each(['显示／隐藏浮窗', '保存并应用窗口设置'])(
+    'does not adopt a newer settings revision after %s until an explicit read',
+    async (action) => {
+      const initial = {
+        initialized: true,
+        pending: false,
+        uncertain: false,
+        warnings: [],
+        settings: defaultShellSettings(),
+        revision: ''
+      }
+      let current = initial
+      const fixture = environment(async (channel, request) => {
+        if (channel === 'relayShellSave') {
+          const saved = request as Pick<typeof current, 'settings' | 'revision'>
+          if (saved.revision !== current.revision) throw new Error('stale draft')
+          current = { ...current, settings: saved.settings, revision: 'c'.repeat(64) }
+        }
+        return current
+      })
+      const component = () => RelayShellPanel({ busy: false, onBusy: fixture.onBusy })
+      const click = async (label: string) => {
+        const tree = render(component)
+        expect(buttonProps(tree, label).disabled).toBe(false)
+        button(tree, label)()
+        await vi.waitFor(() => expect(fixture.onBusy).toHaveBeenLastCalledWith(false))
+      }
+      const theme = () =>
+        elements(render(component)).find((item) => item.props['aria-label'] === '主题')?.props
+      const edit = () =>
+        (theme()?.onChange as (event: unknown) => void)({ target: { value: 'dark' } })
+      const save = '保存并应用窗口设置'
+      await click('读取窗口设置')
+      edit()
+      current = {
+        ...initial,
+        settings: { ...initial.settings, alwaysOnTop: true },
+        revision: 'b'.repeat(64)
+      }
+      await click(action)
+      expect(theme()?.value).toBe('dark')
+      const stale = render(component)
+      expect(buttonProps(stale, save).disabled).toBe(true)
+      expect(content(stale)).toContain('重新读取窗口设置')
+      const calls = fixture.invoke.mock.calls.length
+      button(stale, save)()
+      expect(fixture.invoke).toHaveBeenCalledTimes(calls)
+      await click('读取窗口设置')
+      expect(theme()?.value).toBe('system')
+      edit()
+      const latest = current
+      await click(save)
+      expect(fixture.invoke).toHaveBeenLastCalledWith('relayShellSave', {
+        revision: latest.revision,
+        settings: { ...latest.settings, appTheme: 'dark' }
+      })
+      expect(buttonProps(render(component), save).disabled).toBe(false)
+    }
+  )
+})
+
 describe('Direct backup/update actions', () => {
   it.each([
     ['reset-interface', '重置界面与导航偏好…', 'reset'],
@@ -137,10 +204,12 @@ describe('Direct backup/update actions', () => {
   ] as const)(
     'executes the selected %s maintenance action once after validating its proof',
     async (action, label, status) => {
+      let restored = false
       const fixture = environment(async (channel) => {
         if (channel === 'relayMaintenancePrepare')
           return { evidenceId: id, action, expiresAt: Date.now() + 60000, backupId: null }
-        if (channel === 'relayMaintenanceExecute')
+        if (channel === 'relayMaintenanceExecute') {
+          restored = status === 'restored'
           return status === 'exported'
             ? {
                 status,
@@ -153,12 +222,13 @@ describe('Direct backup/update actions', () => {
                 }
               }
             : { status }
+        }
         return {
           pending: false,
           phase: 'idle',
           reset: {
             id,
-            phase: 'reset',
+            phase: restored ? 'restored' : 'reset',
             beforeRevision: '',
             beforeSHA256: 'a'.repeat(64),
             afterRevision: 'b'.repeat(64)
@@ -168,6 +238,7 @@ describe('Direct backup/update actions', () => {
       const component = () => RelayMaintenancePanel({ busy: false, onBusy: fixture.onBusy })
       button(render(component), '读取维护状态')()
       await vi.waitFor(() => expect(fixture.onBusy).toHaveBeenLastCalledWith(false))
+      expect(buttonProps(render(component), label).disabled).toBe(false)
       button(render(component), label)()
       await vi.waitFor(() =>
         expect(fixture.invoke).toHaveBeenCalledWith('relayMaintenanceExecute', { evidenceId: id })
@@ -180,7 +251,15 @@ describe('Direct backup/update actions', () => {
       expect(
         fixture.invoke.mock.calls.filter(([channel]) => channel === 'relayMaintenanceExecute')
       ).toHaveLength(1)
-      expect(content(render(component))).not.toContain('单独确认本次维护')
+      const tree = render(component)
+      expect(content(tree)).not.toContain('单独确认本次维护')
+      expect(buttonProps(tree, '恢复最近一次界面偏好…').disabled).toBe(status === 'restored')
+      if (status === 'restored') {
+        button(tree, label)()
+        expect(
+          fixture.invoke.mock.calls.filter(([channel]) => channel === 'relayMaintenancePrepare')
+        ).toHaveLength(1)
+      }
     }
   )
 

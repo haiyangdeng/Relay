@@ -1,16 +1,49 @@
 import type { CoreLifecycleState, OwnedCoreObservation } from '../../../shared/relay/lifecycle'
+import type { LocalProxyState } from '../../../shared/relay/local-proxy'
 
-// Power notifications invalidate uncommitted work; they do not stop, reload,
-// restart, rebind system settings or adopt any process from a stored PID.
+// Bind recovery before the delay or wake probes. The original process may have
+// been cleaned up or replaced by the time the proxy service becomes idle.
+export function captureExitedProxyRecovery(
+  proxy: {
+    state(): Pick<
+      LocalProxyState,
+      'instanceId' | 'owned' | 'lifetime' | 'phase' | 'traffic' | 'pending' | 'uncertain'
+    >
+    whenIdle(): Promise<void>
+  },
+  allowed: () => boolean,
+  restart: (instanceId: string) => Promise<boolean>
+): () => Promise<boolean> {
+  const { instanceId } = proxy.state()
+  return async () => {
+    if (!instanceId || !allowed()) return false
+    await proxy.whenIdle()
+    const state = proxy.state()
+    if (
+      !allowed() ||
+      state.instanceId !== instanceId ||
+      !state.owned ||
+      state.lifetime !== 'main' ||
+      state.pending ||
+      state.uncertain ||
+      state.phase !== 'failed' ||
+      state.traffic !== 'inactive'
+    )
+      return false
+    return restart(instanceId)
+  }
+}
+
 export function createCoreLifecycle(adapters: {
   invalidate(): void
   pauseScheduling(): Promise<void>
   resumeScheduling(): void
   observeCore(): Promise<OwnedCoreObservation>
   observeProxy(): Promise<OwnedCoreObservation>
+  proxyInstanceId?(): string | undefined
   settleAfterResume?(): Promise<void>
-  onAwakeHealthy?(localProxy: OwnedCoreObservation): Promise<void>
-  onAwakeDeadProxy?(): Promise<boolean>
+  onAwakeHealthy?(sameInstance: boolean): Promise<void>
+  captureAwakeRecovery?(): () => Promise<boolean>
   notify(): void
 }) {
   let state: CoreLifecycleState = {
@@ -24,6 +57,7 @@ export function createCoreLifecycle(adapters: {
   }
   let tail: Promise<void> = Promise.resolve(),
     closed = false
+  let suspendedInstanceId: string | undefined
   const snapshot = (): CoreLifecycleState => structuredClone(state)
   const publish = (): void => {
     adapters.notify()
@@ -34,7 +68,7 @@ export function createCoreLifecycle(adapters: {
         state = {
           ...state,
           phase: 'attention',
-          warnings: ['唤醒复核未确认；没有自动重载、重启或切换直连。']
+          warnings: ['唤醒后未能确认核心状态，请重新复核。未切换直连。']
         }
         publish()
       }
@@ -58,6 +92,7 @@ export function createCoreLifecycle(adapters: {
         await adapters.settleAfterResume()
         if (closed || state.generation !== generation) return
       }
+      const recover = fromResume ? adapters.captureAwakeRecovery?.() : undefined
       const observations = await Promise.allSettled([
         adapters.observeCore(),
         adapters.observeProxy()
@@ -66,22 +101,25 @@ export function createCoreLifecycle(adapters: {
       const values = observations.map<OwnedCoreObservation>((result) =>
         result.status === 'fulfilled' ? result.value : 'unconfirmed'
       )
-      if (
-        fromResume &&
-        (values[1] === 'unexpectedExit' || values[1] === 'unconfirmed') &&
-        adapters.onAwakeDeadProxy
-      ) {
+      // A temporary private API read failure is not evidence of a process exit.
+      if (recover && values[1] === 'unconfirmed') {
+        values[1] = await adapters.observeProxy().catch(() => 'unconfirmed' as const)
+        if (closed || state.generation !== generation) return
+      }
+      if (recover && values[1] === 'unexpectedExit') {
         try {
-          const recovered = await adapters.onAwakeDeadProxy()
-          if (closed || state.generation !== generation) return
-          if (recovered) values[1] = 'running'
+          if (await recover()) values[1] = 'running'
         } catch {
           // Recovery failed; keep attention state below.
         }
+        if (closed || state.generation !== generation) return
       }
       if (fromResume && values[1] === 'running' && adapters.onAwakeHealthy) {
         try {
-          await adapters.onAwakeHealthy(values[1])
+          // A replacement started during probing or recovery has no pre-sleep connections.
+          await adapters.onAwakeHealthy(
+            !!suspendedInstanceId && adapters.proxyInstanceId?.() === suspendedInstanceId
+          )
         } catch {
           // Best-effort post-wake flush/refresh; do not poison healthy core status.
         }
@@ -97,9 +135,7 @@ export function createCoreLifecycle(adapters: {
         localProxy: values[1],
         phase: attention ? 'attention' : 'awake',
         warnings: attention
-          ? [
-              '本次核心退出或状态未确认；调度保持暂停，请人工复核后明确操作。没有自动重启或切换直连。'
-            ]
+          ? ['核心已退出或状态未确认。调度保持暂停，未切换直连，请复核核心状态。']
           : ['本次核心状态已读取；若从挂起恢复，调度从新的完整周期开始，不补发睡眠期间的请求。']
       }
       if (!attention) adapters.resumeScheduling()
@@ -111,6 +147,7 @@ export function createCoreLifecycle(adapters: {
     whenIdle: (): Promise<void> => tail,
     suspend(): Promise<void> {
       if (closed) return tail
+      if (state.phase !== 'asleep') suspendedInstanceId = adapters.proxyInstanceId?.()
       ++state.generation
       state = {
         ...state,

@@ -1,8 +1,8 @@
 import { readFile, realpath, writeFile } from 'fs/promises'
 import { dirname, extname, resolve } from 'path'
-import { fileURLToPath } from 'url'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement } from 'react'
+import { localProxyPorts } from '../../src/shared/relay/local-proxy-ports'
 import { readOnlyFixture } from '../../src/main/relay/__fixtures__/read-only'
 import { edgeFixture } from '../../src/main/relay/__fixtures__/edge'
 import { guardReadinessFixture } from '../../src/main/relay/__fixtures__/guard'
@@ -88,10 +88,13 @@ export async function renderMaintenancePreview(): Promise<string> {
       createElement(RelayLocalProxyPanel, {
         ...shared,
         profiles: [],
-        httpPort: 18191,
-        resolverMode: 'off',
+        ports: localProxyPorts(undefined),
+        resolverMode: 'profile',
+        lifetime: 'main',
+        onLifetime: noop,
+        onLogLevel: noop,
         onResolverMode: noop,
-        onPort: noop,
+        onPorts: noop,
         onPrepare: noop,
         onStart: noop,
         onStop: noop,
@@ -138,10 +141,13 @@ export async function renderMaintenancePreview(): Promise<string> {
       })
     )
   )
-  const css = await readFile(
-    fileURLToPath(new URL('../../src/renderer/src/pages/relay-workspace.css', import.meta.url)),
-    'utf8'
-  )
+  const css = (
+    await Promise.all(
+      ['components/relay/network-settings.css', 'pages/relay-workspace.css'].map((file) =>
+        readFile(new URL(`../../src/renderer/src/${file}`, import.meta.url), 'utf8')
+      )
+    )
+  ).join('\n')
   // No scripts, external fonts, images, connections, forms or frame embedding.
   return (
     '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; form-action \'none\'; base-uri \'none\'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relay static sample — not a live report</title><style>body{margin:0;background:#f7f8fa;font-family:system-ui,sans-serif}button:disabled{opacity:.65;cursor:default}' +
