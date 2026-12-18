@@ -5,7 +5,8 @@
   "releases": [
     {
       "version": "1.2.0-build.42",
-      "status": "pending",
+      "status": "published",
+      "publishedAt": "2026-12-18",
       "minimumOS": "macOS 13 或更高版本",
       "notes": [
         "全面重构浅色/深色双主题工作区界面，优化概览仪表盘、导航、订阅、代理组与系统代理交互细节。",
@@ -18,13 +19,17 @@
           "arch": "arm64",
           "label": "Apple Silicon",
           "filename": "Relay-1.2.0-macOS-arm64.pkg",
-          "buildVersion": "42"
+          "buildVersion": "42",
+          "url": "https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.42/Relay-1.2.0-macOS-arm64.pkg",
+          "sha256": "13cc2e24751e436fbe9d2e8021fbc130040395579d1654c9e418790b84869def"
         },
         {
           "arch": "x64",
           "label": "Intel",
           "filename": "Relay-1.2.0-macOS-x64.pkg",
-          "buildVersion": "42"
+          "buildVersion": "42",
+          "url": "https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.42/Relay-1.2.0-macOS-x64.pkg",
+          "sha256": "499fb062b44068e5b1891698db8a3da901205b7ba51f265ddb4d9c89e8f54746"
         }
       ]
     },
