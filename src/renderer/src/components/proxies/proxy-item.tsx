@@ -105,6 +105,7 @@ const ProxyItemBase: React.FC<Props> = (props) => {
       isPressable
       fullWidth
       shadow="sm"
+      data-relay-node={fixed ? 'fixed' : selected ? 'selected' : 'available'}
       className={`${
         fixed
           ? 'bg-secondary/30 border-r-2 border-r-secondary border-l-2 border-l-secondary'

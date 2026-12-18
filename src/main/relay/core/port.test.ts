@@ -1,6 +1,8 @@
 import { createSocket, type Socket } from 'dgram'
+import { createServer } from 'net'
+import { basename } from 'path'
 import { describe, expect, it } from 'vitest'
-import { ownsUdpListener, probeLocalUdpPort, waitForTunPorts } from './port'
+import { ownsChildTcpListener, ownsUdpListener, probeLocalUdpPort, waitForTunPorts } from './port'
 
 async function reserveLoopback(): Promise<Socket> {
   const socket = createSocket('udp4')
@@ -48,6 +50,31 @@ describe('ordinary UDP listener readiness', () => {
   it.each([0, 1023, 65536, 1024.5, NaN])('rejects invalid UDP port %s', async (port) => {
     await expect(probeLocalUdpPort(port)).rejects.toThrow('端口')
   })
+
+  it.runIf(process.platform === 'darwin')(
+    'rejects ordinary TCP listeners whose parent or executable does not match the owned TUN child',
+    async () => {
+      const server = createServer((socket) => socket.destroy())
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject)
+        server.listen({ host: '127.0.0.1', port: 0, exclusive: true }, () => resolve())
+      })
+      const address = server.address()
+      const port = typeof address === 'object' && address ? address.port : 0
+      try {
+        // Default expects a direct `mihomo` child of the TUN client PID; an ordinary Node TCP server is rejected.
+        expect(await ownsChildTcpListener(process.ppid, port)).toBe(false)
+        expect(await ownsChildTcpListener(2147483647, port, basename(process.execPath))).toBe(false)
+        // Matches only when BOTH parent PID and executable basename match the real listener owner.
+        expect(await ownsChildTcpListener(process.ppid, port, basename(process.execPath))).toBe(
+          true
+        )
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()))
+      }
+      expect(await ownsChildTcpListener(process.ppid, port, basename(process.execPath))).toBe(false)
+    }
+  )
 })
 
 describe('returning TCP listeners from the privileged TUN core', () => {

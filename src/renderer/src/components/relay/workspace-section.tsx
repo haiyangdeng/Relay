@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { IoChevronBack, IoChevronDown } from 'react-icons/io5'
 import { Link } from 'react-router-dom'
 import {
   RELAY_WORKSPACE_PANELS,
@@ -36,12 +37,32 @@ export function RelayWorkspaceTabs({
   if (siblings.length < 2) return null
   const primary = siblings[0]
   return (
-    <nav className="relay-module-tabs" aria-label="当前模块页面">
+    <nav className="relay-module-tabs app-nodrag" aria-label="当前模块页面">
       {active !== primary && (
-        <Link to={relayWorkspaceLink(primary)}>返回{RELAY_WORKSPACE_PANELS[primary].title}</Link>
+        <Link to={relayWorkspaceLink(primary)}>
+          <IoChevronBack aria-hidden="true" />
+          返回{RELAY_WORKSPACE_PANELS[primary].title}
+        </Link>
       )}
-      <details className="relay-module-more" key={active}>
-        <summary>更多功能</summary>
+      <details
+        className="relay-module-more"
+        key={active}
+        onBlur={({ currentTarget, relatedTarget }) => {
+          if (!currentTarget.contains(relatedTarget)) currentTarget.open = false
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || (!event.currentTarget.open && !event.repeat)) return
+          // Keep this press, including key repeats, away from the window-close shortcut.
+          event.stopPropagation()
+          event.preventDefault()
+          event.currentTarget.open = false
+          event.currentTarget.querySelector('summary')?.focus()
+        }}
+      >
+        <summary>
+          更多功能
+          <IoChevronDown aria-hidden="true" />
+        </summary>
         <div role="group" aria-label="更多模块页面">
           {siblings
             .filter((panel) => panel !== active)

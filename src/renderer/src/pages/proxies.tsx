@@ -13,6 +13,7 @@ import {
   Spinner
 } from '@heroui/react'
 import BasePage from '@renderer/components/base/base-page'
+import { RelayPageTitle } from '@renderer/components/relay/page-title'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
 import {
   getImageDataURL,
@@ -889,6 +890,7 @@ const Proxies: React.FC = () => {
             as="div"
             isPressable
             fullWidth
+            className="relay-proxy-group"
             aria-label={`${editing ? '编辑' : isOpen[index] ? '收起' : '展开'}代理组 ${groups[index].name}`}
             aria-expanded={editing ? undefined : isOpen[index]}
             onPress={() => {
@@ -1174,7 +1176,8 @@ const Proxies: React.FC = () => {
 
   return (
     <BasePage
-      title={t('proxies.title')}
+      title={<RelayPageTitle group="proxies">{t('proxies.title')}</RelayPageTitle>}
+      contentClassName="relay-proxies-page"
       contained={showCachedLibrary}
       header={
         <>
@@ -1189,7 +1192,13 @@ const Proxies: React.FC = () => {
             </a>
           )}
           {RELAY_PREVIEW_ONLY && runtimeOwner && (
-            <Chip size="sm" color="success" variant="flat" className="self-center">
+            <Chip
+              size="sm"
+              color="success"
+              variant="flat"
+              classNames={{ base: 'self-center min-w-0 max-w-[25vw]', content: 'truncate' }}
+              title={runtimeOwner.kind === 'tun-managed' ? '虚拟网卡' : relayState?.profileName}
+            >
               运行中 ·{' '}
               {runtimeOwner.kind === 'tun-managed'
                 ? '虚拟网卡'

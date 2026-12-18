@@ -44,7 +44,8 @@ func runSelfTests() -> Int32 {
         try check(profile["PayloadScope"] as? String == "User" && profile["PayloadRemovalDisallowed"] as? Bool == false, "描述文件用户级可移除")
         let payload = (profile["PayloadContent"] as! [[String: Any]])[0]
         let keys = Set(payload.keys.filter { !$0.hasPrefix("Payload") })
-        try check(keys == Set(["ProxySettings", "DnsOverHttpsMode", "WebRtcLocalhostIpHandling", "NetworkPredictionOptions"]), "描述文件仅四项网络策略")
+        try check(keys == Set(["ProxySettings", "DnsOverHttpsMode", "WebRtcLocalhostIpHandling", "NetworkPredictionOptions", "QuicAllowed", "BuiltInDnsClientEnabled"]), "描述文件仅六项网络防泄漏策略")
+        try check(payload["QuicAllowed"] as? Bool == false && payload["BuiltInDnsClientEnabled"] as? Bool == false, "描述文件强制关闭 QUIC 与内置 DNS 客户端")
         let firstUUID = profile["PayloadUUID"] as! String
         let secondURL = try backend.makeEdgeProfile()
         let second = try PropertyListSerialization.propertyList(from: Data(contentsOf: secondURL), format: nil) as! [String: Any]

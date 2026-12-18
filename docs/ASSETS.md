@@ -8,14 +8,19 @@ The V1.0.0 publication retains the existing user-supplied branding at the mainta
 
 Affected application assets:
 
-- `src/renderer/src/assets/relay-icon.png` — in-app squirrel image.
-- `src/renderer/src/assets/relay-mascot-transparent.png` — generated transparent hero variant.
+- `src/renderer/src/assets/relay-icon.png` — original in-app squirrel image.
+- `src/renderer/src/assets/relay-mascot-transparent.png` — transparent squirrel variant used in the sidebar.
 - `build/relay-app-icon-source.png` — rounded app-icon source.
 - `build/relay-1024.png`, `build/relay.iconset/`, `build/relay.icns` — derived macOS app icons.
 - `resources/relay-tray.svg` and `resources/relay-tray-*.png` — squirrel menu-bar variants and state dots.
 - `scripts/relay/build-tray-icons.swift` — retained squirrel path geometry used to generate the menu-bar assets.
 
 `site/` presents the actual Relay app icon and real application screenshots supplied for V1.0.0 publication. Screenshot and icon inclusion does not create a new license for the existing squirrel artwork. The old hand-drawn interface illustration is no longer used. Screenshots document the captured application UI; they are not evidence that every network or uninstall scenario has passed live validation.
+
+## Dual-theme overview
+
+- `src/renderer/src/assets/relay-orbit.webp` was generated using the built-in image generation tool from the maintainer-provided dual-theme Relay dashboard reference. It contains the squirrel and orbit only. The earlier branding provenance limitations above still apply.
+- `src/renderer/src/assets/relay-horizon.svg` and `src/renderer/src/components/relay/overview-icons.tsx` provide local vector illustrations for the horizon and cards. Other interface icons come from the existing React Icons dependency.
 
 ## Inherited upstream assets
 

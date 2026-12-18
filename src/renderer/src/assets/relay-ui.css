@@ -1,0 +1,325 @@
+/* Also inherited by HeroUI overlays mounted outside the main page. */
+:root,
+.light {
+  --relay-ui-ink: #09194c;
+  --relay-ui-muted: #475e86;
+  --relay-ui-canvas:
+    radial-gradient(ellipse at 88% 0, #dfe7ff, transparent 62%),
+    linear-gradient(130deg, #fafcff, #ecf3ff 56%, #f6f8ff);
+  --relay-ui-bar: linear-gradient(115deg, #fafcff, #e6ecff);
+  --relay-ui-surface: #fff;
+  --relay-ui-card: linear-gradient(115deg, #ffffffed, #f9fbffef);
+  --relay-ui-edge: #ffffffda;
+  --relay-ui-border: #d5e2f6;
+  --relay-ui-control-border: #c0d2ec;
+  --relay-ui-soft: #eff5ff;
+  --relay-ui-primary: #135bc7;
+  --relay-ui-accent-soft: #e0eeff;
+  --relay-ui-focus: #1475fc;
+  --relay-ui-shadow: 0 5px 16px #3063c916, 0 1px 3px #456bbc0a;
+  --relay-ui-overlay: 0 18px 52px #112a6233, 0 3px 10px #1c3a6b0f;
+  --relay-ui-action: linear-gradient(115deg, #0874e9, #1558ea 58%, #3a50e8);
+  --relay-ui-radius: 16px;
+  --relay-ui-space: clamp(12px, 1.6vw, 24px);
+}
+.dark {
+  --relay-ui-ink: #f8faff;
+  --relay-ui-muted: #c1d1ee;
+  --relay-ui-canvas: radial-gradient(ellipse at 75% 22%, #112750, transparent 58%), #0c1c3a;
+  --relay-ui-bar: #0e1f40;
+  --relay-ui-surface: #192e52;
+  --relay-ui-card: linear-gradient(120deg, #192f55, #172a4c 66%, #1b3055);
+  --relay-ui-edge: #28436c;
+  --relay-ui-border: #324e77;
+  --relay-ui-control-border: #476592;
+  --relay-ui-soft: #102443;
+  --relay-ui-primary: #88caff;
+  --relay-ui-accent-soft: #223f6d;
+  --relay-ui-focus: #52bdff;
+  --relay-ui-shadow: 0 6px 16px #020f2924;
+  --relay-ui-overlay: 0 18px 56px #0209188c, 0 4px 12px #030e2940;
+}
+
+.relay-shell .main {
+  color: var(--relay-ui-ink);
+  background: var(--relay-ui-canvas);
+}
+.relay-shell .relay-page-bar {
+  background: var(--relay-ui-bar);
+  color: var(--relay-ui-ink);
+}
+.relay-page-bar > hr {
+  background: currentColor;
+  opacity: 0.06;
+}
+.relay-page-bar > .app-drag {
+  align-items: center;
+  gap: 8px;
+  padding-inline: var(--relay-ui-space);
+}
+.relay-page-bar .title {
+  font-size: 18px;
+  font-weight: 740;
+  letter-spacing: -0.02em;
+}
+.relay-page-bar .header {
+  min-width: 0;
+  align-items: center;
+}
+.relay-page-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+}
+.relay-page-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 29px;
+  height: 29px;
+  font-size: 19px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #49d3ff, #176bff 76%);
+  color: white;
+  box-shadow:
+    inset 1px 1px 2px #ffffff50,
+    0 3px 8px #167dff38;
+}
+.relay-page-icon[data-accent='mint'] {
+  background: linear-gradient(135deg, #47e6b9, #009d95);
+  box-shadow:
+    inset 1px 1px 2px #ffffff50,
+    0 3px 8px #00b59538;
+}
+.relay-page-icon[data-accent='violet'] {
+  background: linear-gradient(135deg, #c28eff, #7446ef);
+  box-shadow:
+    inset 1px 1px 2px #ffffff50,
+    0 3px 8px #8445fa38;
+}
+.relay-page-icon[data-accent='amber'] {
+  background: linear-gradient(135deg, #ffc85a, #f38719);
+  box-shadow:
+    inset 1px 1px 2px #ffffff50,
+    0 3px 8px #ed902b38;
+}
+
+/* Shared filters, pickers, tabs and overlays supplied by HeroUI. */
+:where(.relay-shell .main, [role='dialog'], [data-overlay-container])
+  :is([data-slot='input-wrapper'], [data-slot='trigger'][aria-haspopup='listbox']):not(
+    [data-invalid='true']
+  ) {
+  border-radius: 10px;
+  background: var(--relay-ui-soft);
+  box-shadow: inset 0 0 0 1px var(--relay-ui-control-border);
+}
+:where(.relay-shell .main, [role='dialog'], [data-overlay-container])
+  :is([data-slot='input-wrapper'], [data-slot='trigger'][aria-haspopup='listbox']):is(
+    [data-focus='true'],
+    [data-open='true'],
+    :focus-within
+  ) {
+  box-shadow:
+    inset 0 0 0 1px var(--relay-ui-focus),
+    0 0 0 3px var(--relay-ui-accent-soft);
+}
+:where(.relay-shell .main, [role='dialog']) :is(button, a).bg-primary {
+  background: var(--relay-ui-action);
+  color: #fff;
+  box-shadow: 0 3px 8px #0065ff24;
+}
+:where(.relay-shell .main, [role='dialog']) button.text-primary:not(.bg-primary),
+:where(.relay-shell .main, [role='dialog']) a.text-primary {
+  color: var(--relay-ui-primary);
+}
+.relay-shell .main [data-slot='tabList'] {
+  padding: 3px;
+  background: var(--relay-ui-soft);
+  border: 1px solid var(--relay-ui-border);
+  border-radius: 12px;
+}
+.relay-shell .main [data-slot='tab'] [data-slot='cursor'] {
+  background: var(--relay-ui-surface);
+  border-radius: 9px;
+  box-shadow: var(--relay-ui-shadow);
+}
+.relay-shell .main [data-slot='tab'][aria-selected='true'] [data-slot='tabContent'] {
+  font-weight: 650;
+  color: var(--relay-ui-primary);
+}
+.relay-shell
+  .main
+  label.group[data-selected='true']
+  > input[role='switch']
+  + span[aria-hidden='true'] {
+  background: linear-gradient(125deg, #30c9ff, #105cff);
+}
+[role='dialog'][aria-modal='true'],
+[data-slot='wrapper'] > [role='dialog'] {
+  background: var(--relay-ui-surface);
+  border: 1px solid var(--relay-ui-edge);
+  border-radius: 20px;
+  box-shadow: var(--relay-ui-overlay);
+  color: var(--relay-ui-ink);
+}
+[role='dialog'] > header {
+  background: var(--relay-ui-bar);
+  border-bottom: 1px solid var(--relay-ui-border);
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+[role='dialog'] > footer {
+  border-top: 1px solid var(--relay-ui-border);
+  margin-top: 8px;
+}
+[role='dialog'] :is(pre, dl) {
+  border-radius: 12px;
+  background: var(--relay-ui-soft);
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+[data-slot='content']:has(:is([role='menu'], [role='listbox'])),
+[data-overlay-container] [data-slot='content'][data-open='true'] {
+  background: var(--relay-ui-surface);
+  color: var(--relay-ui-ink);
+  border: 1px solid var(--relay-ui-border);
+  box-shadow: var(--relay-ui-overlay);
+  border-radius: 14px;
+}
+:is([role='menuitem'], [role='option']):not([data-disabled='true'], .text-danger):is(
+    [data-hover='true'],
+    [data-focus='true']
+  ) {
+  background: var(--relay-ui-accent-soft);
+  color: var(--relay-ui-primary);
+}
+
+.relay-page-bar .app-nodrag,
+.relay-module-more > div {
+  -webkit-app-region: no-drag;
+}
+.relay-proxies-page [data-relay-proxy-mode] {
+  padding: var(--relay-ui-space);
+}
+.relay-proxies-page [data-relay-proxy-mode] > div:first-child,
+.relay-proxies-page [data-relay-cached-group],
+.relay-traffic-layout > .bg-content1,
+.relay-traffic-charts > div,
+.relay-traffic-totals > div {
+  border: 1px solid var(--relay-ui-edge);
+  border-radius: var(--relay-ui-radius);
+  background: var(--relay-ui-card);
+  box-shadow: var(--relay-ui-shadow);
+}
+.relay-proxies-page [data-relay-proxy-mode] > div:first-child {
+  padding: 12px;
+}
+.relay-proxies-page [data-relay-cached-group] button[aria-pressed] {
+  border-radius: 10px;
+  background: var(--relay-ui-soft);
+}
+.relay-proxies-page [data-relay-cached-group] button[aria-pressed='true'],
+.relay-proxies-page [data-relay-node='selected'] {
+  background: var(--relay-ui-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--relay-ui-focus);
+  color: var(--relay-ui-primary);
+}
+.relay-proxies-page [data-relay-node='fixed'] {
+  background: color-mix(in srgb, #9162fb 18%, var(--relay-ui-surface));
+}
+.relay-proxies-page .relay-proxy-group,
+.relay-proxies-page [data-relay-node='available'] {
+  background: var(--relay-ui-card);
+  box-shadow:
+    inset 0 0 0 1px var(--relay-ui-edge),
+    0 2px 5px #0d367615;
+}
+.relay-proxies-page
+  :is(.relay-proxy-group, [data-relay-node], [data-relay-cached-group] button[aria-pressed]):is(
+    :enabled:hover,
+    :focus-visible,
+    [data-focus-visible='true']
+  ) {
+  outline: 2px solid var(--relay-ui-focus);
+  outline-offset: -2px;
+}
+[data-relay-saved-rules] [role='listitem'] {
+  border-color: var(--relay-ui-border);
+  background: var(--relay-ui-soft);
+}
+[data-relay-saved-rules] [role='listitem']:hover {
+  border-color: var(--relay-ui-focus);
+}
+.relay-traffic-page {
+  container-type: inline-size;
+}
+.relay-traffic-layout {
+  padding: var(--relay-ui-space);
+}
+.relay-traffic-totals,
+.relay-traffic-charts {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.relay-traffic-totals > div {
+  overflow-wrap: anywhere;
+}
+.relay-traffic-totals > div > span:first-child {
+  color: var(--relay-ui-muted);
+  font-weight: 600;
+}
+.relay-traffic-totals svg {
+  font-size: 16px;
+  color: var(--relay-ui-primary);
+}
+.relay-traffic-totals > div:nth-child(2) svg {
+  color: #0bb391;
+}
+.relay-traffic-totals > div:nth-child(3) svg {
+  color: #8767ff;
+}
+.relay-traffic-totals > div:first-child {
+  background: var(--relay-ui-action);
+  border-color: transparent;
+  box-shadow: 0 5px 12px #136dfe30;
+  color: white;
+}
+.relay-traffic-totals > div:first-child :is(span, svg) {
+  color: inherit;
+}
+.relay-traffic-layout > p[role='status']:first-child {
+  font-size: 13px;
+  color: var(--relay-warning-ink);
+  background: var(--relay-warning-surface);
+  padding: 9px 13px;
+  border-radius: 10px;
+}
+.relay-traffic-layout thead {
+  background: var(--relay-ui-soft);
+  color: var(--relay-ui-muted);
+}
+.relay-traffic-layout tbody tr:hover {
+  background: var(--relay-ui-accent-soft);
+}
+.relay-traffic-layout > section summary {
+  color: var(--relay-ui-muted);
+  cursor: pointer;
+}
+.relay-traffic-layout > section button:disabled {
+  opacity: 0.55;
+}
+.relay-traffic-layout > section :is(button, summary):focus-visible {
+  outline: 2px solid var(--relay-ui-focus);
+  outline-offset: 2px;
+}
+@container (max-width: 590px) {
+  .relay-traffic-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .relay-traffic-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .relay-traffic-charts > div {
+    grid-column: auto;
+  }
+}

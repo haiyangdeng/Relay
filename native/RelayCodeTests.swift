@@ -104,6 +104,33 @@ func runRelayCodeSelfTests() -> Int32 {
         check(try Data(contentsOf: target) == original && store.transactionBackend().backupMetadata().entries.first?.phase == "restored", "fresh preflight recovers interrupted browser write")
         try NetworkConfiguration.safeWrite(NetworkConfiguration.encode(["webrtc": false]), to: profile.appendingPathComponent("Default/Preferences"))
         rejects("malformed browser policy object not overwritten") { _ = try RelayCodeConfiguration.prepare(input(), environment: environment) }
+        // Conflicting ALL_PROXY / all_proxy must be rewritten to dedicated port on apply and restored on uninstall
+        try NetworkConfiguration.safeWrite(NetworkConfiguration.encode(["webrtc": ["future": true], "profile": ["avatar": 4]]), to: profile.appendingPathComponent("Default/Preferences"))
+        let withAllProxy = try NetworkConfiguration.encode([
+            "env": [
+                "HTTP_PROXY": "http://127.0.0.1:7890",
+                "HTTPS_PROXY": "http://127.0.0.1:7890",
+                "http_proxy": "http://127.0.0.1:7890",
+                "https_proxy": "http://127.0.0.1:7890",
+                "ALL_PROXY": "socks5h://127.0.0.1:9999",
+                "all_proxy": "socks5h://127.0.0.1:9999",
+                "NO_PROXY": "localhost,127.0.0.1"
+            ]
+        ])
+        try NetworkConfiguration.safeWrite(withAllProxy, to: target)
+        let prepAllProxy = try RelayCodeConfiguration.prepare(input(), environment: environment)
+        let appliedAllProxy = try RelayCodeConfiguration.apply(input(prepAllProxy.revision), environment: environment)
+        let updatedAllProxy = try NetworkConfiguration.json(Data(contentsOf: target))["env"] as! [String: Any]
+        check(updatedAllProxy["ALL_PROXY"] as? String == "http://127.0.0.1:7890" && updatedAllProxy["all_proxy"] as? String == "http://127.0.0.1:7890",
+              "conflicting ALL_PROXY and all_proxy rewritten to applied port")
+        let allProxyAudit = RelayClaudeLauncher.auditClaudeCode(home: home, expectedHttpPort: 7890)
+        check(allProxyAudit.allProxySafe && allProxyAudit.pinnedToDedicated,
+              "audit confirms ALL_PROXY conflict resolved after apply")
+        let restorePreflight = try RelayRecoveryInspector.inspect(RelayRecoveryPreflightInput(context: context.state, selection: RelayRecoverySelection(source: "relay", id: appliedAllProxy.backupId)), browserObservation: { _ in "closed" })
+        _ = try RelayRestore.execute(RelayRestoreInput(context: context.state, selection: restorePreflight.selection, expectedRevision: restorePreflight.revision, allowLegacy: false), browserObservation: { _ in "closed" })
+        let restoredAllProxy = try NetworkConfiguration.json(Data(contentsOf: target))["env"] as! [String: Any]
+        check(restoredAllProxy["ALL_PROXY"] as? String == "socks5h://127.0.0.1:9999",
+              "recovery restores original ALL_PROXY cleanly")
     } catch { failures.append("unexpected fixture failure: " + error.localizedDescription) }
     print(failures.isEmpty ? "PASS: \(count) Code joint transaction checks; temporary HOME and injected helper/browser observations only." : "FAIL: " + failures.joined(separator: ", "))
     return failures.isEmpty ? 0 : 1

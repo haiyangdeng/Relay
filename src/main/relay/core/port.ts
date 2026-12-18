@@ -1,6 +1,7 @@
 import { createServer } from 'net'
 import { createSocket } from 'dgram'
 import { execFile } from 'child_process'
+import { basename } from 'path'
 import { promisify } from 'util'
 import type { LocalProxyPlan } from '../../../shared/relay/local-proxy-plan'
 import { enabledLocalProxyPorts, localProxyPortsFor } from '../../../shared/relay/local-proxy-ports'
@@ -132,6 +133,64 @@ export async function ownsHttpListener(pid: number, port: number): Promise<boole
     )
     const fields = result.stdout.trim().split('\n')
     return fields.includes('p' + pid) && fields.includes(`n127.0.0.1:${port}`)
+  } catch {
+    return false
+  }
+}
+
+// Verify that 127.0.0.1:<port> is actively listened on by a direct child of
+// parentPid (e.g., RelayTunClient's owned mihomo child process) under our UID.
+// Rejects arbitrary third-party TCP listeners bound to the same port.
+export async function ownsChildTcpListener(
+  parentPid: number,
+  port: number,
+  expectedCommand = 'mihomo'
+): Promise<boolean> {
+  if (!Number.isInteger(parentPid) || parentPid <= 0) return false
+  localHttpPort(port)
+  try {
+    const lsof = await exec(
+      '/usr/sbin/lsof',
+      ['-nP', `-iTCP@127.0.0.1:${port}`, '-sTCP:LISTEN', '-Fpn'],
+      { timeout: 2500, maxBuffer: 32768, env: { PATH: '/usr/bin:/bin' } }
+    )
+    const matchingPids = new Set<number>()
+    let currentPid: number | undefined
+    for (const line of lsof.stdout.split('\n')) {
+      if (line.startsWith('p')) {
+        const parsed = Number(line.slice(1))
+        currentPid = Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
+      } else if (line === `n127.0.0.1:${port}` && currentPid !== undefined) {
+        matchingPids.add(currentPid)
+      }
+    }
+    if (!matchingPids.size) return false
+    const expectedUid = process.getuid?.()
+    for (const candidatePid of matchingPids) {
+      try {
+        const ps = await exec('/bin/ps', ['-o', 'ppid=,uid=,comm=', '-p', String(candidatePid)], {
+          timeout: 2000,
+          maxBuffer: 4096,
+          env: { PATH: '/usr/bin:/bin' }
+        })
+        const trimmed = ps.stdout.trim()
+        const match = /^(\d+)\s+(\d+)\s+(.+)$/.exec(trimmed)
+        if (!match) continue
+        const ppid = Number(match[1])
+        const uid = Number(match[2])
+        const comm = basename(match[3].trim())
+        if (
+          ppid === parentPid &&
+          (expectedUid === undefined || uid === expectedUid) &&
+          comm === expectedCommand
+        ) {
+          return true
+        }
+      } catch {
+        // Candidate exited or inaccessible; keep checking remaining PIDs.
+      }
+    }
+    return false
   } catch {
     return false
   }

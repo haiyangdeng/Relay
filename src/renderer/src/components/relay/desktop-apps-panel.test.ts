@@ -91,7 +91,131 @@ describe('RelayDesktopAppsPanel', () => {
     )
     expect(markup).toContain('端口 7890 与 7892 不符')
     expect(markup).toContain('代理参数未确认')
+    expect(markup).toContain('安全重启')
     expect(markup).not.toContain('切到前台')
+  })
+
+  it('shows live zero-direct-socket status and flags socket leaks with one-click safe relaunch', () => {
+    const cleanMarkup = renderToStaticMarkup(
+      createElement(RelayDesktopAppsPanel, {
+        active: true,
+        ready: true,
+        busy: false,
+        onDesktopAction: vi.fn(),
+        initialApps: {
+          ...apps,
+          claude: {
+            ...apps.claude,
+            desktopState: 'protected',
+            runningProxyServer: 'socks5://127.0.0.1:17890',
+            matchesExpectedProxy: true,
+            socketAudit: {
+              inspected: true,
+              processCount: 5,
+              proxiedCount: 2,
+              loopbackCount: 3,
+              directExternalTcp: 0,
+              directExternalUdp: 0,
+              directExternalIpv6: 0
+            }
+          }
+        }
+      })
+    )
+    expect(cleanMarkup).toContain('代理运行中 · 17890 · 0 外网直连')
+    expect(cleanMarkup).toContain('核验出口 IP')
+
+    const leakMarkup = renderToStaticMarkup(
+      createElement(RelayDesktopAppsPanel, {
+        active: true,
+        ready: true,
+        busy: false,
+        onDesktopAction: vi.fn(),
+        initialApps: {
+          ...apps,
+          claude: {
+            ...apps.claude,
+            desktopState: 'protected',
+            runningProxyServer: 'socks5://127.0.0.1:17890',
+            matchesExpectedProxy: true,
+            socketAudit: {
+              inspected: true,
+              processCount: 6,
+              proxiedCount: 1,
+              loopbackCount: 2,
+              directExternalTcp: 1,
+              directExternalUdp: 0,
+              directExternalIpv6: 1
+            }
+          }
+        }
+      })
+    )
+    const claudeCard = leakMarkup.split('aria-label="Antigravity"')[0]
+    expect(claudeCard).toContain('检测到进程树存在外网直连')
+    expect(claudeCard).toContain('安全重启')
+    expect(claudeCard).not.toContain('切到前台')
+
+    const uninspectedMarkup = renderToStaticMarkup(
+      createElement(RelayDesktopAppsPanel, {
+        active: true,
+        ready: true,
+        busy: false,
+        onDesktopAction: vi.fn(),
+        initialApps: {
+          ...apps,
+          claude: {
+            ...apps.claude,
+            desktopState: 'protected',
+            runningProxyServer: 'socks5://127.0.0.1:17890',
+            matchesExpectedProxy: true,
+            socketAudit: {
+              inspected: false,
+              processCount: 4,
+              proxiedCount: 0,
+              loopbackCount: 0,
+              directExternalTcp: 0,
+              directExternalUdp: 0,
+              directExternalIpv6: 0
+            }
+          }
+        }
+      })
+    )
+    const uninspectedClaudeCard = uninspectedMarkup.split('aria-label="Antigravity"')[0]
+    expect(uninspectedClaudeCard).toContain('连接审计未完成，无法确认零直连')
+    expect(uninspectedClaudeCard).toContain('安全重启')
+    expect(uninspectedClaudeCard).not.toContain('代理运行中')
+
+    const zeroProcMarkup = renderToStaticMarkup(
+      createElement(RelayDesktopAppsPanel, {
+        active: true,
+        ready: true,
+        busy: false,
+        onDesktopAction: vi.fn(),
+        initialApps: {
+          ...apps,
+          claude: {
+            ...apps.claude,
+            desktopState: 'protected',
+            runningProxyServer: 'socks5://127.0.0.1:17890',
+            matchesExpectedProxy: true,
+            socketAudit: {
+              inspected: true,
+              processCount: 0,
+              proxiedCount: 0,
+              loopbackCount: 0,
+              directExternalTcp: 0,
+              directExternalUdp: 0,
+              directExternalIpv6: 0
+            }
+          }
+        }
+      })
+    )
+    const zeroProcClaudeCard = zeroProcMarkup.split('aria-label="Antigravity"')[0]
+    expect(zeroProcClaudeCard).toContain('连接审计未完成，无法确认零直连')
+    expect(zeroProcClaudeCard).not.toContain('代理运行中')
   })
 
   it('keeps recovery available even if app inspection has not returned', () => {

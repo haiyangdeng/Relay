@@ -1,5 +1,18 @@
 # 版本记录
 
+## 1.2.0 · 构建 42 — 2026-12-18
+
+Apple Silicon 与 Intel 同步更新至构建 42。[发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.2.0-build.42)
+
+- **全新浅色/深色工作区界面**：重构概览仪表盘、导航侧栏、订阅管理、代理组、连接、流量与系统代理等页面视觉与交互布局，并修复系统代理输入框排版细节。
+- **Claude 防直连保护全面加固（无需付费 Apple 系统扩展）**：
+  - 新增纯本地 Darwin `libproc` 全进程树（含 Helper / CLI / MCP 子进程）IPv4/IPv6 TCP/UDP 实时连接审计，单 FD 异常失败关闭，不再静默误报“零直连”。
+  - 新增每 8 秒运行一次的纯本地后台保护监控（零外网探测），可及时发现未保护裸启、外网直连、锁定端口偏离、专用监听中断或 `~/.claude/settings.json` 被篡改/删除，并支持在顶部横幅与「桌面登录」中一键优雅「安全重启」。
+  - 新增手动触发的固定节点出口 IP 核验与本地私有基线管理，仅在用户主动点击时经固定节点专用代理发起探测，防止节点偏移或误保存未经确认的新出口地址。
+  - 新增 `NODE_USE_ENV_PROXY=1` 注入、`NO_PROXY`（含带端口及空白/分号分隔令牌）与 `ALL_PROXY` 冲突自动治理、Edge 描述文件 `QuicAllowed=false` / `BuiltInDnsClientEnabled=false` 加固提示与代理凭据脱敏。
+  - 新增内核级受管 TUN 子进程监听核验（`PROC_PIDT_SHORTBSDINFO` + `net.inet.tcp.pcblist_n` 一致性快照校验），准确识别 setuid-root 受管内核归属并拒绝无关 TCP 监听。
+  - 全量扫描并按事务栈回溯 Claude Code 备份记录，修复超过 16 条备份或更新回滚/局部恢复后重启监控漏报配置丢失的问题。
+
 ## 1.2.0 — 2026-12-16
 
 Apple Silicon 与 Intel 同步更新至构建 34。[发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.2.0)

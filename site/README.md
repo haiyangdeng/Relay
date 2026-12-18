@@ -23,7 +23,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory site
 
 `releases.json` 管理发行标签（不含 v 前缀）、发布日期、架构、文件名、下载 URL 与 SHA-256。同一应用版本的不同发行记录按构建号和日期区分；每张下载卡显示该架构资产的实际构建号。早期两个架构共用构建号的记录沿用发行级 buildVersion。下载仅在版本为 `published` 且同仓库 Release URL、文件名及摘要全部匹配时开放。JSON 不可用或数据无效时关闭动态入口；无 JavaScript 的访客仍可通过 GitHub Release 链接下载。
 
-V1.2.0 的 Apple Silicon 与 Intel 安装包均为构建 34。标签为 `v1.2.0`，发布资产包括 `Relay-1.2.0-macOS-arm64.pkg`、`Relay-1.2.0-macOS-x64.pkg`、`Relay-1.2.0.34-source.tar.gz` 和 `SHA256SUMS`。
+V1.2.0 的最新 Apple Silicon 与 Intel 安装包均为构建 42。标签为 `v1.2.0-build.42`，发布资产包括 `Relay-1.2.0-macOS-arm64.pkg`、`Relay-1.2.0-macOS-x64.pkg`、`Relay-1.2.0.42-source.tar.gz` 和 `SHA256SUMS`。原 `v1.2.0`（构建 34）标签与资产保持保留。
 
 准备发行时将状态设为 `pending`，暂不填写下载网址和摘要。上传并核对远端文件后，填写 `publishedAt` 和每个架构的 `url`、`sha256`，将状态改为 `published`。部署前还应核对 `index.html` 中无需 JavaScript 的下载链接，确保版本、文件名和构建号与正式发行一致。
 

@@ -24,7 +24,7 @@ import 'driver.js/dist/driver.css'
 import { useTranslation } from 'react-i18next'
 import { DEFAULT_ENABLE_TRAFFIC_LOGGER } from '../../shared/appConfig'
 import SiderItem from './components/sider/sider-item'
-import relayIcon from './assets/relay-icon.png'
+import relayIcon from './assets/relay-mascot-transparent.png'
 import { getSiderCardByPath } from './utils/sider'
 import {
   isRelayNavigationActive,

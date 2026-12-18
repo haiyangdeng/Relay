@@ -1,8 +1,33 @@
 {
   "schemaVersion": 1,
   "repositoryUrl": "https://github.com/haiyangdeng/Relay",
-  "currentVersion": "1.2.0",
+  "currentVersion": "1.2.0-build.42",
   "releases": [
+    {
+      "version": "1.2.0-build.42",
+      "status": "pending",
+      "minimumOS": "macOS 13 或更高版本",
+      "notes": [
+        "全面重构浅色/深色双主题工作区界面，优化概览仪表盘、导航、订阅、代理组与系统代理交互细节。",
+        "新增 Claude 全进程树 IPv4/IPv6 TCP/UDP 实时连接审计、8 秒本地后台保护监控与一键安全重启，单连接读取异常或配置丢失时严格失败关闭告警。",
+        "新增手动固定节点出口 IP 基线核验、Edge QUIC/DNS 加固提示、NO_PROXY/ALL_PROXY 冲突治理、全量历史备份事务回溯，以及兼容 setuid-root 受管内核的 TUN 监听归属校验。",
+        "Apple Silicon 已在 macOS 15.7.7 虚拟机与宿主机验证升级与防直连监控；Intel 安装包通过 Rosetta 完成 992 项原生自测与组件校验，Intel 真机界面与真实 TUN 接管仍待实测。"
+      ],
+      "assets": [
+        {
+          "arch": "arm64",
+          "label": "Apple Silicon",
+          "filename": "Relay-1.2.0-macOS-arm64.pkg",
+          "buildVersion": "42"
+        },
+        {
+          "arch": "x64",
+          "label": "Intel",
+          "filename": "Relay-1.2.0-macOS-x64.pkg",
+          "buildVersion": "42"
+        }
+      ]
+    },
     {
       "version": "1.2.0",
       "status": "published",

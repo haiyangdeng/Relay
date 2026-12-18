@@ -354,89 +354,91 @@ export function RelayShellPanel({
         </button>
       )}
       <fieldset disabled={locked || !report}>
-        <label>
-          界面模式
-          <select
-            aria-label="界面模式"
-            value={draft.operationMode}
-            onChange={(event) =>
-              update({ operationMode: event.target.value as RelayShellSettings['operationMode'] })
-            }
-          >
-            <option value="standard">标准模式</option>
-            <option value="simple">简洁模式</option>
-          </select>
-        </label>
-        <label>
-          主题
-          <select
-            aria-label="主题"
-            value={draft.appTheme}
-            onChange={(event) =>
-              update({ appTheme: event.target.value as RelayShellSettings['appTheme'] })
-            }
-          >
-            <option value="system">跟随系统</option>
-            <option value="light">浅色</option>
-            <option value="dark">深色</option>
-          </select>
-        </label>
-        {(
-          [
-            ['silentStart', '下次启动时隐藏主窗口（托盘就绪后生效）'],
-            ['alwaysOnTop', '主窗口置顶'],
-            ['showFloatingWindow', '应用设置时显示浮窗'],
-            ['spinFloatingIcon', '浮窗图标随流量旋转'],
-            ['showDockIcon', '在Dock中显示Relay（隐藏前保留托盘入口）'],
-            ['disableTray', '隐藏托盘图标（保留Dock入口）'],
-            ['swapTrayClick', '互换托盘左右键（左键菜单／右键主窗口）'],
-            ['showCurrentProxyInTray', '组名后显示当前代理（读取记录）'],
-            ['proxyInTray', '在托盘显示代理组'],
-            ['disableTrayIconColor', '使用单色托盘状态图标'],
-            ['trayShowTraffic', '在托盘显示本次自有核心速度（默认关闭）']
-          ] as const
-        ).map(([field, label]) => (
-          <label key={field}>
+        <div className="relay-settings-grid">
+          <label>
+            界面模式
+            <select
+              aria-label="界面模式"
+              value={draft.operationMode}
+              onChange={(event) =>
+                update({ operationMode: event.target.value as RelayShellSettings['operationMode'] })
+              }
+            >
+              <option value="standard">标准模式</option>
+              <option value="simple">简洁模式</option>
+            </select>
+          </label>
+          <label>
+            主题
+            <select
+              aria-label="主题"
+              value={draft.appTheme}
+              onChange={(event) =>
+                update({ appTheme: event.target.value as RelayShellSettings['appTheme'] })
+              }
+            >
+              <option value="system">跟随系统</option>
+              <option value="light">浅色</option>
+              <option value="dark">深色</option>
+            </select>
+          </label>
+          {(
+            [
+              ['silentStart', '下次启动时隐藏主窗口（托盘就绪后生效）'],
+              ['alwaysOnTop', '主窗口置顶'],
+              ['showFloatingWindow', '应用设置时显示浮窗'],
+              ['spinFloatingIcon', '浮窗图标随流量旋转'],
+              ['showDockIcon', '在Dock中显示Relay（隐藏前保留托盘入口）'],
+              ['disableTray', '隐藏托盘图标（保留Dock入口）'],
+              ['swapTrayClick', '互换托盘左右键（左键菜单／右键主窗口）'],
+              ['showCurrentProxyInTray', '组名后显示当前代理（读取记录）'],
+              ['proxyInTray', '在托盘显示代理组'],
+              ['disableTrayIconColor', '使用单色托盘状态图标'],
+              ['trayShowTraffic', '在托盘显示本次自有核心速度（默认关闭）']
+            ] as const
+          ).map(([field, label]) => (
+            <label key={field}>
+              <span>
+                <input
+                  type="checkbox"
+                  checked={draft[field]}
+                  onChange={(event) => update({ [field]: event.target.checked })}
+                />{' '}
+                {label}
+              </span>
+            </label>
+          ))}
+          <label>
             <span>
               <input
                 type="checkbox"
-                checked={draft[field]}
-                onChange={(event) => update({ [field]: event.target.checked })}
+                checked={draft.useWindowFrame !== false}
+                onChange={(event) => update({ useWindowFrame: event.target.checked })}
               />{' '}
-              {label}
+              使用原生主窗口边框（下次启动）
             </span>
           </label>
-        ))}
-        <label>
-          <span>
-            <input
-              type="checkbox"
-              checked={draft.useWindowFrame !== false}
-              onChange={(event) => update({ useWindowFrame: event.target.checked })}
-            />{' '}
-            使用原生主窗口边框（下次启动）
-          </span>
-        </label>
-        <label>
-          <span>
-            <input
-              type="checkbox"
-              checked={draft.disableHardwareAcceleration === true}
-              onChange={(event) => update({ disableHardwareAcceleration: event.target.checked })}
-            />{' '}
-            禁用 Relay 硬件加速（下次启动）
-          </span>
-        </label>
-        <label>
-          <span>
-            <input
-              type="checkbox"
-              checked={draft.floatingWindowCompatMode !== false}
-              onChange={(event) => update({ floatingWindowCompatMode: event.target.checked })}
-            />{' '}
-            浮窗兼容模式（不透明）
-          </span>
-        </label>
+          <label>
+            <span>
+              <input
+                type="checkbox"
+                checked={draft.disableHardwareAcceleration === true}
+                onChange={(event) => update({ disableHardwareAcceleration: event.target.checked })}
+              />{' '}
+              禁用 Relay 硬件加速（下次启动）
+            </span>
+          </label>
+          <label>
+            <span>
+              <input
+                type="checkbox"
+                checked={draft.floatingWindowCompatMode !== false}
+                onChange={(event) => update({ floatingWindowCompatMode: event.target.checked })}
+              />{' '}
+              浮窗兼容模式（不透明）
+            </span>
+          </label>
+        </div>
         <label>
           托盘速度文字颜色
           <select
@@ -727,18 +729,20 @@ export function RelayShellPanel({
         <p>
           留空表示不注册。示例：CommandOrControl+Shift+R。快捷键冲突时保留原绑定；切换核心模式继续使用原有确认流程。
         </p>
-        {shellShortcutActions.map((action) => (
-          <label key={action}>
-            {shortcutLabels[action]}
-            <input
-              value={draft.shortcuts[action]}
-              maxLength={100}
-              onChange={(event) =>
-                update({ shortcuts: { ...draft.shortcuts, [action]: event.target.value } })
-              }
-            />
-          </label>
-        ))}
+        <div className="relay-settings-grid">
+          {shellShortcutActions.map((action) => (
+            <label key={action}>
+              {shortcutLabels[action]}
+              <input
+                value={draft.shortcuts[action]}
+                maxLength={100}
+                onChange={(event) =>
+                  update({ shortcuts: { ...draft.shortcuts, [action]: event.target.value } })
+                }
+              />
+            </label>
+          ))}
+        </div>
       </fieldset>
       <div className="relay-action">
         <button disabled={locked || !canSave} onClick={() => void run('save')}>

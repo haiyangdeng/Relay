@@ -43,3 +43,24 @@ html {
 * {
   user-select: none;
 }
+
+/* The isolated traffic window follows the system appearance. */
+.relay-floating {
+  --floating-rgb: 239 245 255;
+  color: #09194c;
+}
+.relay-floating .floating-bg {
+  border-color: #819bcb55;
+}
+.relay-floating [role='status'] {
+  color: #135bc7;
+}
+@media (prefers-color-scheme: dark) {
+  .relay-floating {
+    --floating-rgb: 16 36 67;
+    color: #f8faff;
+  }
+  .relay-floating [role='status'] {
+    color: #88caff;
+  }
+}

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { IoCloseOutline, IoDesktopOutline } from 'react-icons/io5'
+import {
+  IoArrowUp,
+  IoArrowDown,
+  IoCloseOutline,
+  IoDesktopOutline,
+  IoLinkOutline
+} from 'react-icons/io5'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
 import NetworkTopologyCard from '../network/network-topology'
 import LogItem from '../logs/log-item'
@@ -193,7 +199,7 @@ export function RelayConnectionSnapshotTable({
   return (
     <div
       ref={viewport}
-      className="overflow-x-auto"
+      className="relay-connection-table overflow-x-auto"
       onPointerMove={(event) => resizeFromPointer(event, false)}
       onPointerUp={(event) => resizeFromPointer(event, true)}
       onPointerCancel={(event) => cancelResize(event.pointerId)}
@@ -686,17 +692,26 @@ export function RelayRuntimeInfoPanel({
       {showConnections && (
         <div className="relay-runtime-stats">
           <div>
-            <span>上传</span>
+            <span>
+              <IoArrowUp aria-hidden="true" />
+              上传
+            </span>
             <strong>{rate ? `${formatTraffic(rate.upload)}/s` : '—'}</strong>
             <small>累计 {formatTraffic(current?.connections?.upload)}</small>
           </div>
           <div>
-            <span>下载</span>
+            <span>
+              <IoArrowDown aria-hidden="true" />
+              下载
+            </span>
             <strong>{rate ? `${formatTraffic(rate.download)}/s` : '—'}</strong>
             <small>累计 {formatTraffic(current?.connections?.download)}</small>
           </div>
           <div>
-            <span>当前连接</span>
+            <span>
+              <IoLinkOutline aria-hidden="true" />
+              当前连接
+            </span>
             <strong>{current?.connections?.connections.length ?? '—'}</strong>
             <small>Relay 自有内核</small>
           </div>

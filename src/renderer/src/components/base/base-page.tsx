@@ -50,7 +50,7 @@ const BasePage = forwardRef<HTMLDivElement, Props>((props, ref) => {
       ref={contentRef}
       className={`w-full h-full${props.contained ? ' flex min-h-0 flex-col' : ''}`}
     >
-      <div className="sticky top-0 z-40 h-12.25 shrink-0 w-full bg-background">
+      <div className="relay-page-bar sticky top-0 z-40 h-12.25 shrink-0 w-full bg-background">
         <div className="app-drag p-2 flex justify-between h-12">
           <div className="title min-w-0 h-full truncate whitespace-nowrap text-lg leading-8">
             {props.title}
@@ -84,7 +84,7 @@ const BasePage = forwardRef<HTMLDivElement, Props>((props, ref) => {
         <Divider />
       </div>
       <div
-        className={`content ${props.contained ? 'min-h-0 flex-1' : 'h-[calc(100vh-49px)]'} overflow-y-auto custom-scrollbar`}
+        className={`content ${props.contained ? 'min-h-0 flex-1' : 'h-[calc(100vh-49px)]'} overflow-y-auto custom-scrollbar ${props.contentClassName ?? ''}`}
       >
         {props.children}
       </div>

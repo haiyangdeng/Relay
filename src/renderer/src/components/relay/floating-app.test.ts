@@ -14,11 +14,11 @@ const ordinarySample = {
 it('keeps opaque compatibility by default and only uses alpha for the transparent view', () => {
   const snapshot = { version: 1, status: 'loading' } as const
   expect(renderToStaticMarkup(createElement(RelayFloatingView, { snapshot }))).toContain(
-    'background:#edf4f2'
+    'background:rgb(var(--floating-rgb))'
   )
   expect(
     renderToStaticMarkup(createElement(RelayFloatingView, { snapshot, transparent: true }))
-  ).toContain('background:rgba(237, 244, 242, 0.88)')
+  ).toContain('background:rgb(var(--floating-rgb) / 0.88)')
 })
 it('renders the reused rate format from actual up/down, not totals', () => {
   const html = renderToStaticMarkup(

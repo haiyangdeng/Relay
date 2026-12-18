@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0b1221" />
     <meta
       name="description"
-      content="Relay V1.2.0（构建 34）支持 Apple Silicon 和 Intel Mac。管理 Mihomo 代理、订阅与分流，为 Claude 和 Codex 配置专用代理，从「桌面登录」启动 Claude 和 Antigravity。"
+      content="Relay V1.2.0（构建 42）支持 Apple Silicon 和 Intel Mac。管理 Mihomo 代理、订阅与分流，提供 Claude 全进程树防直连审计、后台保护监控、手动出口 IP 基线核验及 Antigravity 快捷启动。"
     />
     <title>Relay V1.2.0 — macOS 代理与 AI 客户端工作区</title>
     <link rel="canonical" href="https://haiyangdeng.github.io/Relay/" />
@@ -117,7 +117,7 @@
         <div>
           <span class="release-pill">V1.2.0</span>
           <p>
-            准备好下一段连接。<span id="release-strip-note">Apple Silicon 与 Intel · 构建 34</span>
+            准备好下一段连接。<span id="release-strip-note">Apple Silicon 与 Intel · 构建 42</span>
           </p>
         </div>
         <a href="#downloads">查看下载 <span>↗</span></a>
@@ -328,7 +328,7 @@
           <div class="version-picker">
             <label for="release-version">版本</label
             ><select id="release-version">
-              <option value="1.2.0">V1.2.0 · 构建 34</option>
+              <option value="1.2.0-build.42">V1.2.0 · 构建 42</option>
             </select>
           </div>
         </div>
@@ -380,7 +380,9 @@
             <strong>升级前</strong> · 请先备份配置，从菜单退出
             Relay，再打开安装包。只关闭主窗口时，Relay 仍会在后台运行。
           </p>
-          <a id="release-notes-link" href="https://github.com/haiyangdeng/Relay/releases/tag/v1.2.0"
+          <a
+            id="release-notes-link"
+            href="https://github.com/haiyangdeng/Relay/releases/tag/v1.2.0-build.42"
             >查看发行说明、源码与验证范围 ↗</a
           >
         </div>
@@ -388,34 +390,36 @@
           <summary><span>V1.2.0 版本内容</span><span aria-hidden="true">＋</span></summary>
           <ul id="release-notes-list">
             <li>
-              「桌面登录」新增 Claude 和 Antigravity 快捷入口。可用当前本地 HTTP 代理启动
-              Antigravity，并检查运行中的代理端口。
+              全面重构浅色/深色双主题工作区界面，优化概览仪表盘、导航、订阅、代理组与系统代理交互细节。
             </li>
             <li>
-              优化浅色和深色界面。关闭窗口后，点按 Dock 图标即可重新显示主窗口，代理保持运行。
+              新增 Claude 全进程树 IPv4/IPv6 TCP/UDP 实时连接审计、8
+              秒本地后台保护监控与一键安全重启，单连接读取失败或配置丢失时严格失败关闭告警。
             </li>
             <li>
-              修复唤醒时可能误停新代理、窗口设置覆盖托盘改动、代理组筛选混入无关节点及侧栏状态不再刷新等问题。
+              新增手动固定节点出口 IP 基线核验、Edge QUIC/DNS 加固提示、NO_PROXY/ALL_PROXY
+              冲突治理，以及兼容 setuid-root 受管内核的 TUN 监听归属校验。
             </li>
             <li>
-              Apple Silicon 版已在 macOS 15.7.7 虚拟机验证升级、窗口恢复和代理切换。Intel 版通过
-              Rosetta 离线组件检查，尚未在 Intel Mac 实测。本次未验证真实 TUN 接管。
+              Apple Silicon 已在 macOS 15.7.7 虚拟机与宿主机验证升级与防直连监控；Intel 安装包通过
+              Rosetta 完成 992 项原生自测与组件校验，Intel 真机界面与真实 TUN 接管仍待实测。
             </li>
           </ul>
         </details>
         <noscript
           ><p class="scope-note">
             <a
-              href="https://github.com/haiyangdeng/Relay/releases/download/v1.2.0/Relay-1.2.0-macOS-arm64.pkg"
-              >下载 Apple Silicon 构建 34</a
+              href="https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.42/Relay-1.2.0-macOS-arm64.pkg"
+              >下载 Apple Silicon 构建 42</a
             >
             ·
             <a
-              href="https://github.com/haiyangdeng/Relay/releases/download/v1.2.0/Relay-1.2.0-macOS-x64.pkg"
-              >下载 Intel 构建 34</a
+              href="https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.42/Relay-1.2.0-macOS-x64.pkg"
+              >下载 Intel 构建 42</a
             >
             ·
-            <a href="https://github.com/haiyangdeng/Relay/releases/download/v1.2.0/SHA256SUMS"
+            <a
+              href="https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.42/SHA256SUMS"
               >SHA256SUMS</a
             >
           </p></noscript

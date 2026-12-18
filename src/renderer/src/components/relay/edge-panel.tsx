@@ -21,8 +21,8 @@ export function RelayEdgePanel({
     <section className="relay-panel">
       <h2>Edge 策略与描述文件</h2>
       <p>
-        固定 SOCKS 127.0.0.1:17890、回环直连、DoH 关闭、限制非代理 WebRTC
-        UDP、关闭预测。影响当前用户全部 Edge 资料。
+        固定 SOCKS 127.0.0.1:17890、回环直连、DoH 关闭、关闭内置 DNS 客户端、禁用 QUIC、限制非代理
+        WebRTC UDP、关闭预测。影响当前用户全部 Edge 资料。
       </p>
       <p>
         先在设备管理及 Edge

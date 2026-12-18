@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 140" preserveAspectRatio="none">
+  <defs>
+    <radialGradient id="ocean" cx=".64" cy="0" r=".68" gradientTransform="matrix(1 0 0 1.6 0 0)">
+      <stop stop-color="#39ccff"/>
+      <stop offset=".23" stop-color="#1a79ff"/>
+      <stop offset=".54" stop-color="#284afb"/>
+      <stop offset="1" stop-color="#4c3fc7"/>
+    </radialGradient>
+    <linearGradient id="rim">
+      <stop stop-color="#45aaff" stop-opacity="0"/>
+      <stop offset=".7" stop-color="#81faff"/>
+      <stop offset="1" stop-color="#5bbfff"/>
+    </linearGradient>
+    <path id="globe" d="M0 139Q361 -51 600 46V140H0Z"/>
+    <clipPath id="surface"><use href="#globe"/></clipPath>
+    <filter id="blur" x="-15%" y="-60%" width="130%" height="220%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+  </defs>
+  <use href="#globe" fill="#518aff" filter="url(#blur)"/>
+  <use href="#globe" fill="url(#ocean)" stroke="url(#rim)" stroke-width="2"/>
+  <g clip-path="url(#surface)" stroke="#99f5ff" stroke-opacity=".38" fill="none" stroke-width=".8">
+    <path d="M94 104Q360 1 600 68M23 140Q370 10 600 102M95 140Q383 48 600 139"/>
+    <path d="M282 27Q176 66 99 140M306 29Q223 81 197 140M349 21Q303 86 298 140M392 17Q392 84 407 140M437 18Q488 72 514 140M486 20Q569 71 617 140M530 20Q599 52 643 101"/>
+  </g>
+  <g fill="#c4faff">
+    <circle cx="266" cy="57" r="1.9"/><circle cx="328" cy="53" r="1.5"/>
+    <circle cx="393" cy="45" r="2.1"/><circle cx="251" cy="76" r="1.4"/>
+    <circle cx="471" cy="60" r="1.4"/><circle cx="152" cy="96" r="1.6"/>
+    <circle cx="398" cy="94" r="1.8"/><circle cx="563" cy="59" r="1.6"/>
+  </g>
+</svg>

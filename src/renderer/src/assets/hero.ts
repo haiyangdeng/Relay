@@ -18,13 +18,13 @@ export default heroui({
   themes: {
     light: {
       colors: {
-        background: '#f2f6fc',
-        foreground: '#182b49',
+        background: '#f1f5ff',
+        foreground: '#09194c',
         content1: '#ffffff',
-        content2: '#eaf1fb',
+        content2: '#eff5ff',
         content3: '#dce7f6',
         content4: '#cbd9ed',
-        divider: '#c5d4e8',
+        divider: '#d5e2f6',
         focus: '#2674eb',
         primary: { ...blue, DEFAULT: '#2674eb', foreground: '#ffffff' },
         default: {
@@ -33,25 +33,25 @@ export default heroui({
           200: '#d7e2f1',
           300: '#bacce2',
           400: '#839ab7',
-          500: '#5d7594',
-          600: '#425c7c',
+          500: '#516886',
+          600: '#475e86',
           700: '#304a6b',
           800: '#223a59',
           900: '#172b46',
           DEFAULT: '#d7e2f1',
-          foreground: '#182b49'
+          foreground: '#09194c'
         }
       }
     },
     dark: {
       colors: {
-        background: '#14213b',
-        foreground: '#f4f7ff',
-        content1: '#1d2e4b',
-        content2: '#263a5b',
+        background: '#0c1c3a',
+        foreground: '#f8faff',
+        content1: '#192e52',
+        content2: '#213a62',
         content3: '#334c70',
         content4: '#425e86',
-        divider: '#405b80',
+        divider: '#324e77',
         focus: '#91baff',
         primary: {
           50: blue[900],
@@ -77,9 +77,9 @@ export default heroui({
           600: '#c4d1e5',
           700: '#dbe4f2',
           800: '#eaf0fa',
-          900: '#f4f7ff',
+          900: '#f8faff',
           DEFAULT: '#304768',
-          foreground: '#f4f7ff'
+          foreground: '#f8faff'
         }
       }
     }

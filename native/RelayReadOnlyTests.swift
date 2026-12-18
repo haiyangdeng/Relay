@@ -18,6 +18,8 @@ func runRelayReadOnlySelfTests() -> Int32 {
         check(policy["DnsOverHttpsMode"] as? String == "off", "DoH off")
         check(policy["WebRtcLocalhostIpHandling"] as? String == "disable_non_proxied_udp", "UDP restriction")
         check(policy["NetworkPredictionOptions"] as? Int == 2, "prediction disabled")
+        check(policy["QuicAllowed"] as? Bool == false, "QUIC disabled in generated Edge profile")
+        check(policy["BuiltInDnsClientEnabled"] as? Bool == false, "built-in DNS client disabled in generated Edge profile")
         let another = try PropertyListSerialization.propertyList(from: NetworkConfiguration.edgeProfileData(), options: [], format: nil) as? [String: Any] ?? [:]
         check(profile["PayloadUUID"] as? String != another["PayloadUUID"] as? String, "fresh payload UUID")
         let expected = NetworkConfiguration.expectedEdgePolicies

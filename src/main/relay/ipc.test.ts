@@ -82,6 +82,11 @@ vi.mock('electron', () => ({
   },
   dialog: { showMessageBox: mocks.confirm },
   powerMonitor: { on: vi.fn(), removeListener: vi.fn() },
+  Notification: class {
+    static isSupported = () => false
+    on = vi.fn()
+    show = vi.fn()
+  },
   session: {
     defaultSession: {
       webRequest: { onBeforeRequest: vi.fn() },
@@ -103,7 +108,11 @@ vi.mock('../traffic/database-worker?nodeWorker', () => ({
     throw new Error('Traffic database worker is unavailable in the IPC fixture')
   }
 }))
-vi.mock('./native', () => ({ nativeReady: () => true, previewNative: vi.fn() }))
+vi.mock('./native', () => ({
+  nativeReady: () => true,
+  previewNative: vi.fn(),
+  verifyChildTcpListenerNative: vi.fn(async () => false)
+}))
 vi.mock('./configuration/service', async (original) => {
   const module = await original<typeof import('./configuration/service')>()
   return {

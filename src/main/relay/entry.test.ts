@@ -512,6 +512,11 @@ vi.mock('electron', () => ({
     removeListener: vi.fn()
   },
   powerMonitor: { on: fixture.powerOn, removeListener: vi.fn() },
+  Notification: class {
+    static isSupported = () => false
+    on = vi.fn()
+    show = vi.fn()
+  },
   app: {
     get isPackaged() {
       return fixture.packaged
@@ -681,7 +686,8 @@ vi.mock('./native', () => ({
   systemProxyNative: fixture.systemProxyNative,
   backupMoveNative: vi.fn(),
   backupPublishNative: vi.fn(),
-  backupFileNative: vi.fn()
+  backupFileNative: vi.fn(),
+  verifyChildTcpListenerNative: vi.fn(async () => false)
 }))
 vi.mock('./system-proxy/target', () => ({ verifyProxyTarget: fixture.verifyProxyTarget }))
 vi.mock('./browser', () => ({ openRelayBrowser: fixture.openRelayBrowser }))

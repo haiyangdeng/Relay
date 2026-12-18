@@ -162,6 +162,7 @@ export interface TunSessionHost {
   activate(): Promise<TunHostObservation>
   inspect(): Promise<TunHostObservation>
   inspectWorkDirectory?(): Promise<TunWorkDirectoryProof | null>
+  verifyListenerPort?(port: number): Promise<boolean>
   stopCore(): Promise<TunHostObservation>
   release(): Promise<TunHostObservation>
   verifyRestored(): Promise<TunHostObservation>
@@ -1291,6 +1292,39 @@ export function createTunSessionService(adapters: {
         mixedPort: config['mixed-port'] ? localProxyPort(config['mixed-port']) : undefined,
         dedicated: controlledListeners(listeners)
       }
+    },
+    async verifyDesktopAppListener(sessionId: string | undefined, port: number): Promise<boolean> {
+      const active = loaded
+      if (
+        !active ||
+        !sessionId ||
+        active.binding.sessionId !== sessionId ||
+        host !== active.host ||
+        phase !== 'active' ||
+        latest?.phase !== 'active' ||
+        busy ||
+        closing ||
+        revoking ||
+        revocationFailed ||
+        disposePending ||
+        !active.host.verifyListenerPort
+      ) {
+        return false
+      }
+      const verified = await active.host.verifyListenerPort(port).catch(() => false)
+      return (
+        verified &&
+        loaded === active &&
+        host === active.host &&
+        binding?.sessionId === sessionId &&
+        phase === 'active' &&
+        latest?.phase === 'active' &&
+        !busy &&
+        !closing &&
+        !revoking &&
+        !revocationFailed &&
+        !disposePending
+      )
     },
     systemProxyListener(sessionId: string | undefined): { httpPort: number; mixedPort?: number } {
       const config = listenerConfig(sessionId)

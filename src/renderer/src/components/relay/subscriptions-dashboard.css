@@ -1,53 +1,73 @@
+.relay-subscriptions-dashboard {
+  container-type: inline-size;
+}
 .relay-subscriptions-dashboard .relay-subscription-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-bottom: 16px;
+  padding: 12px;
+  background: var(--relay-ui-card);
+  border-radius: var(--relay-ui-radius);
+  border: 1px solid var(--relay-ui-edge);
+  box-shadow: var(--relay-ui-shadow);
 }
-.relay-subscriptions-dashboard .relay-subscription-toolbar label {
+.relay-subscriptions-dashboard .relay-subscription-toolbar .relay-subscription-url {
+  flex: 1 1 196px;
+  min-width: 0;
   margin: 0;
-  gap: 6px;
-  font-weight: 400;
 }
-.relay-subscriptions-dashboard .relay-subscription-name {
-  flex: 0 1 138px;
-}
-.relay-subscriptions-dashboard .relay-subscription-url {
-  flex: 1 1 220px;
-}
-.relay-subscriptions-dashboard .relay-subscription-port {
-  flex-direction: row;
-  align-items: center;
-  white-space: nowrap;
-}
-.relay-subscriptions-dashboard .relay-subscription-port input {
-  width: 80px;
+.relay-subscription-toolbar button[aria-label] svg {
+  font-size: 16px;
 }
 .relay-subscription-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 242px), 1fr));
+  gap: 14px;
 }
-.relay-subscription-card {
+.relay-subscriptions-dashboard .relay-subscription-card {
   position: relative;
-  border: 1px solid hsl(var(--heroui-divider));
-  border-radius: 14px;
+  min-width: 0;
+  border: 1px solid var(--relay-ui-edge);
+  border-radius: var(--relay-ui-radius);
+  background: var(--relay-ui-card);
+  color: var(--relay-ui-ink);
+  box-shadow: var(--relay-ui-shadow);
+}
+.relay-subscription-card h3[title] {
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 680;
+  color: var(--relay-ui-ink);
 }
 .relay-subscription-card[data-selected='true'] {
-  border-color: hsl(var(--heroui-primary));
-  background-color: hsl(var(--heroui-primary) / 0.1);
+  border-color: var(--relay-ui-primary);
+  background: linear-gradient(122deg, var(--relay-ui-accent-soft), var(--relay-ui-surface));
 }
-.relay-subscription-card .relay-subscription-activate {
+.relay-subscription-card:has(.relay-subscription-activate:enabled:hover),
+.relay-subscription-card:focus-within {
+  border-color: var(--relay-ui-primary);
+}
+.relay-subscription-card .border-primary.text-primary {
+  color: var(--relay-ui-primary);
+  border-color: var(--relay-ui-primary);
+}
+.relay-subscription-card [role='progressbar'] > div > div {
+  background: var(--relay-ui-action);
+}
+/* The transparent use-profile action spans the card below its menu and buttons. */
+.relay-workspace .relay-subscription-card .relay-subscription-activate {
   position: absolute;
   inset: 0;
   z-index: 1;
   border: 0;
   border-radius: inherit;
   background: transparent;
+  box-shadow: none;
   cursor: pointer;
 }
-.relay-subscription-card .relay-subscription-activate:disabled {
+.relay-workspace .relay-subscription-card .relay-subscription-activate:disabled {
   cursor: default;
 }
 .relay-workspace .relay-subscription-card .relay-subscription-activate:focus-visible {
@@ -61,30 +81,41 @@
   font-size: 12px;
   letter-spacing: normal;
   margin-bottom: 0;
-  color: inherit;
+  color: var(--relay-ui-muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.relay-subscription-card > div:last-child {
+  margin-top: auto;
 }
 .relay-subscription-notice {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-bottom: 14px;
   padding: 10px 12px;
-  background: hsl(var(--heroui-content1));
+  background: var(--relay-ui-accent-soft);
+  color: var(--relay-ui-ink);
   border-radius: 10px;
-  font-size: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 .relay-local-profiles {
-  margin-top: 20px;
+  margin-top: 16px;
 }
-.relay-local-profiles > summary {
+.relay-local-profiles[open] > summary {
   margin-bottom: 12px;
 }
 .relay-subscription-empty {
-  padding: 48px 16px;
+  padding: clamp(28px, 7cqi, 64px) 16px;
   text-align: center;
+  background: var(--relay-ui-card);
+  border: 1px dashed var(--relay-ui-border);
+  border-radius: var(--relay-ui-radius);
 }
-@media (max-width: 850px) {
-  .relay-subscription-grid {
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+@container (max-width: 525px) {
+  .relay-subscriptions-dashboard .relay-subscription-toolbar .relay-subscription-url {
+    flex-basis: calc(100% - 92px);
   }
 }

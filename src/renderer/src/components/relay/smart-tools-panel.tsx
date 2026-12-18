@@ -130,7 +130,7 @@ export function RelaySmartToolsPanel({
   }
   const disabled = busy || pending
   return (
-    <section className="rounded-lg border border-default-200 p-4 space-y-3">
+    <section className="relay-panel space-y-3">
       <h3 className="font-semibold">Smart运行工具</h3>
       <p className="text-sm text-default-500">
         查看固定Smart核心的学习排名，或清除当前Core全部Smart统计缓存。点击清除后执行。

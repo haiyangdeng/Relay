@@ -20,6 +20,7 @@ import geodataManifest from '../core/geodata-manifest.json'
 import { validateBoundConfiguration } from '../configuration/checker'
 import type { CoreExecutionReceiptV2 } from '../configuration/core-snapshot-prototype'
 import type { PreparedSmartState, SmartStateStore } from '../core/smart-state-store'
+import { ownsChildTcpListener } from '../core/port'
 import { createTunSmartToolsChannel } from './smart-tools-channel'
 import smartToolsClient from './runtime-smart-tools-client.json'
 import { createTunHostChannel, type TunHostChannel } from './native-host'
@@ -716,6 +717,7 @@ export async function openTunNativeHost(
     runtimeSmartToolsPin?: { version: number; capability: string; clientSHA256: string | null }
     runtimeWorkDirectoryPin?: { version: number; capability: string; clientSHA256: string | null }
     execution?: ExecutionStageV2
+    verifyChildListener?: (parentPid: number, port: number) => Promise<boolean>
   } = {}
 ): Promise<TunHostChannel> {
   if ((runtime.version === 2) !== (installation.execution === 'core-managed'))
@@ -1556,5 +1558,10 @@ export async function openTunNativeHost(
   if (canProviders) initializeProvidersChannel()
   if (execution?.smartState) initializeSmartStateChannel()
   if (canSmartTools) initializeSmartToolsChannel()
+  channel.verifyListenerPort = async (port: number): Promise<boolean> => {
+    const pid = processHandle.child?.pid
+    if (exited || !pid || pid <= 0) return false
+    return (adapters.verifyChildListener ?? ownsChildTcpListener)(pid, port)
+  }
   return channel
 }

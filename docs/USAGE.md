@@ -2,7 +2,7 @@
 
 ## 首次使用
 
-以下操作适用于 V1.2.0（构建 34）的 Apple Silicon 与 Intel 安装包。两种架构的验证范围见[发行说明](../release-notes.md)。
+以下操作适用于 V1.2.0（构建 42）的 Apple Silicon 与 Intel 安装包。两种架构的验证范围见[发行说明](../release-notes.md)。
 
 1. 首次安装为空白配置，请导入自己的本地 YAML 或订阅。来源不可信的配置应先查看节点、规则与外部资源。
 2. 点击左侧「系统代理」的小开关即可开启代理。点击卡片文字会打开详细设置。Relay 会启动已选订阅。尚未选用订阅时，会使用列表中第一份完整配置。
@@ -35,9 +35,10 @@
 
 V1.2.0 在不依赖付费 Apple 签名系统扩展的前提下，为 Claude 桌面端与 Claude Code 提供断网不直连保护：
 
-- **日常安全启动**：在「Claude 与 Codex」页点击「安全启动 Claude 桌面端（断网不直连）」，会强制传入 `--proxy-server`（绑定固定节点专用代理，无 DIRECT 回退并通过代理端远端解析域名）、`--proxy-bypass-list=127.0.0.1;localhost;[::1]`、`--disable-quic`、`--force-webrtc-ip-handling-policy=disable_non_proxied_udp` 以及代理环境变量（兼容 Claude 桌面端官方命令行安全白名单，不传递会被其拒启的 `--host-resolver-rules`）。当专用节点断网、切换失败或 Relay 退出时，Claude 桌面端保持断网，不会回退到本地直连。
-- **未保护进程拒绝复用**：启动前通过 `KERN_PROCARGS2` 核验现存 Claude 进程参数；若用户此前从 Dock 或访达直接启动了未锁定代理的 Claude，Relay 会拒绝复用并提示先 `⌘Q` 退出。
-- **Claude Code 配置核验**：在「Claude 与 Codex」页可一键检查 `~/.claude/settings.json` 中的代理变量与 `NO_PROXY` 是否安全锁定至当前固定节点专用端口，并支持备份后更新。
+- **日常安全启动与后台监控**：在「桌面登录 → 应用启动」点击 Claude 的「代理启动」（或在「Claude 与 Codex」点击「安全启动 Claude 桌面端（断网不直连）」），会强制传入 `--proxy-server`（绑定固定节点专用代理，无 DIRECT 回退并通过代理端远端解析域名）、`--proxy-bypass-list=127.0.0.1;localhost;[::1]`、`--disable-quic`、`--force-webrtc-ip-handling-policy=disable_non_proxied_udp` 以及代理环境变量（兼容 Claude 桌面端官方命令行安全白名单，不传递会被其拒启的 `--host-resolver-rules`）。当专用节点断网、切换失败或 Relay 退出时，Claude 桌面端保持断网，不会回退到本地直连。Relay 同时每 8 秒在本地自动执行全进程树（TCP/UDP/IPv6）连接审计与状态监控，发现未保护启动、直连或配置偏离时提示一键「安全重启」。
+- **出口 IP 基线核验（手动触发）**：在「桌面登录 → 应用启动」点击「核验出口 IP」，可主动经由固定节点专用代理检测当前出口并在本机建立私有基线；未主动点击时不发起任何外网探测。
+- **未保护进程拒绝复用**：启动前通过 `KERN_PROCARGS2` 核验现存 Claude 进程参数；若用户此前从 Dock 或访达直接启动了未锁定代理的 Claude，Relay 会拒绝复用并提示先 `⌘Q` 退出或点击「安全重启」。
+- **Claude Code 配置核验**：在「Claude 与 Codex」页可一键检查 `~/.claude/settings.json` 中的代理变量、`NODE_USE_ENV_PROXY`、`NO_PROXY` 与 `ALL_PROXY` 是否安全锁定至当前固定节点专用端口，并支持备份后更新与全量历史备份回溯检测。
 
 配置应用会检查当前 Relay 专用 HTTP 入口。已有终端会话不一定重新加载配置，更新后需要重新启动相应客户端会话。浏览器入口检查当前 Relay 归属；无有效绑定时拒绝启动，不静默改用其他软件的配置。
 

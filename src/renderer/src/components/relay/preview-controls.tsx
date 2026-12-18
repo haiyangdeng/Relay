@@ -1,5 +1,5 @@
 import React from 'react'
-import { IoLockClosedOutline } from 'react-icons/io5'
+import { IoLaptopOutline, IoLockClosedOutline, IoShieldCheckmarkOutline } from 'react-icons/io5'
 import useSWR from 'swr'
 import { Navigate, useLocation } from 'react-router-dom'
 import {
@@ -54,7 +54,10 @@ export function RelayPreviewControls({
   const location = useLocation()
   const compact = iconOnly && !expanded
   return (
-    <section className="min-h-0 flex-1 overflow-y-auto px-2 py-3" aria-label="Relay功能入口">
+    <section
+      className="relay-sidebar-controls min-h-0 flex-1 overflow-y-auto"
+      aria-label="Relay功能入口"
+    >
       {!clashViewsReady && (
         <p className="text-xs text-default-600 mb-3 leading-relaxed" id="relay-controls-locked">
           {compact ? '暂不可用' : '完整Clash后端尚未接入，以下侧栏功能暂不可操作。'}
@@ -82,7 +85,7 @@ export function RelayPreviewControls({
         </div>
       )}
       {clashViewsReady && <RelayNavigation compact={compact} />}
-      <div className={`grid gap-2 ${iconOnly ? 'grid-cols-1' : 'grid-cols-2'}`}>
+      <div className={`relay-sidebar-links grid ${iconOnly ? 'grid-cols-1' : 'grid-cols-2'}`}>
         {modules
           .filter(
             (label) => !clashViewsReady || ['Desktop Login', 'Connection Guard'].includes(label)
@@ -102,11 +105,14 @@ export function RelayPreviewControls({
                     ? 'page'
                     : undefined
                 }
-                className="relay-sidebar-shortcut flex min-w-0 flex-col gap-2 rounded-xl border p-3 text-left"
+                className="relay-sidebar-shortcut flex min-w-0 items-center border"
               >
-                <span className="text-xs font-medium break-words">
-                  {compact ? label[0] : label === 'Desktop Login' ? '桌面登录' : '连接保护'}
-                </span>
+                {label === 'Desktop Login' ? (
+                  <IoLaptopOutline aria-hidden="true" />
+                ) : (
+                  <IoShieldCheckmarkOutline aria-hidden="true" />
+                )}
+                {!compact && <span>{label === 'Desktop Login' ? '桌面登录' : '连接保护'}</span>}
               </a>
             ) : (
               <button

@@ -1,4 +1,5 @@
 import BasePage from '@renderer/components/base/base-page'
+import { RelayPageTitle } from '@renderer/components/relay/page-title'
 import { RelayTrafficHistoryControls } from '@renderer/components/relay/traffic-history-controls'
 import TrafficRankings from '@renderer/components/traffic/traffic-rankings'
 import TrafficTrendChart from '@renderer/components/traffic/traffic-trend-chart'
@@ -16,6 +17,7 @@ import { Button, Tab, Tabs } from '@heroui/react'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { calcTraffic } from '@renderer/utils/calc'
+import { IoLinkOutline, IoArrowUp, IoArrowDown, IoPieChartOutline } from 'react-icons/io5'
 import { CgTrash } from 'react-icons/cg'
 
 type TimeRange = '1h' | '24h' | '7d' | '30d'
@@ -270,7 +272,8 @@ const TrafficPage: React.FC = () => {
 
   return (
     <BasePage
-      title={t('sider.cards.traffic')}
+      title={<RelayPageTitle group="traffic">{t('sider.cards.traffic')}</RelayPageTitle>}
+      contentClassName="relay-traffic-page"
       contained
       header={
         <div className="app-nodrag flex items-center gap-2">
@@ -298,24 +301,34 @@ const TrafficPage: React.FC = () => {
         </div>
       }
     >
-      <div className="flex flex-col gap-3 p-2">
+      <div className="relay-traffic-layout flex flex-col gap-3">
         {historyNotice && <p role="status">{historyNotice}</p>}
         {/* Summary stats */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="relay-traffic-totals grid gap-3">
           {[
-            { label: t('traffic.sessions'), value: totalStats.count.toString() },
-            { label: t('traffic.upload'), value: calcTraffic(totalStats.upload) },
-            { label: t('traffic.download'), value: calcTraffic(totalStats.download) },
-            { label: t('traffic.total'), value: calcTraffic(totalStats.total) }
-          ].map(({ label, value }) => (
-            <div
-              key={label}
-              className="flex flex-col items-center rounded-xl border border-foreground/10 bg-content1 py-3 shadow-sm"
-            >
-              <span className="text-[11px] text-foreground/50 uppercase tracking-wide">
+            {
+              icon: IoLinkOutline,
+              label: t('traffic.sessions'),
+              value: totalStats.count.toString()
+            },
+            { icon: IoArrowUp, label: t('traffic.upload'), value: calcTraffic(totalStats.upload) },
+            {
+              icon: IoArrowDown,
+              label: t('traffic.download'),
+              value: calcTraffic(totalStats.download)
+            },
+            {
+              icon: IoPieChartOutline,
+              label: t('traffic.total'),
+              value: calcTraffic(totalStats.total)
+            }
+          ].map(({ icon: Icon, label, value }) => (
+            <div key={label} className="flex flex-col items-center bg-content1 py-3">
+              <span className="flex items-center gap-1.5 text-xs">
+                <Icon aria-hidden="true" />
                 {label}
               </span>
-              <span className="mt-0.5 text-sm font-bold text-foreground">
+              <span className="mt-1 text-lg font-bold tabular-nums">
                 {overviewLoaded ? value : '—'}
               </span>
             </div>
@@ -340,7 +353,7 @@ const TrafficPage: React.FC = () => {
         </Tabs>
 
         {/* Rankings + Chart */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <div className="relay-traffic-charts grid gap-3">
           <div className="col-span-1 h-52 overflow-hidden rounded-xl border border-foreground/10 bg-content1 p-3 shadow-sm">
             <TrafficRankings
               title={viewLabels[activeView]}

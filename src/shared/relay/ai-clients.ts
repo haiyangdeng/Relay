@@ -42,12 +42,39 @@ export interface AiClientAssociation {
 export type ClaudeDesktopState =
   'notInstalled' | 'closed' | 'protected' | 'unprotected' | 'unconfirmed'
 
+export interface ClaudeSocketAudit {
+  inspected: boolean
+  processCount: number
+  proxiedCount: number
+  loopbackCount: number
+  directExternalTcp: number
+  directExternalUdp: number
+  directExternalIpv6: number
+}
+
+export const EMPTY_CLAUDE_SOCKET_AUDIT: ClaudeSocketAudit = {
+  inspected: false,
+  processCount: 0,
+  proxiedCount: 0,
+  loopbackCount: 0,
+  directExternalTcp: 0,
+  directExternalUdp: 0,
+  directExternalIpv6: 0
+}
+
+export function hasDirectExternalSocket(audit?: ClaudeSocketAudit | null): boolean {
+  if (!audit?.inspected) return false
+  return audit.directExternalTcp > 0 || audit.directExternalUdp > 0 || audit.directExternalIpv6 > 0
+}
+
 export interface ClaudeCodeProtectionAudit {
   exists: boolean
   configuredProxy: string | null
   allFourMatch: boolean
   pinnedToDedicated: boolean
   noProxySafe: boolean
+  allProxySafe: boolean
+  browserPinned: boolean
 }
 
 export interface ClaudeDesktopProtectionStatus {
@@ -58,16 +85,59 @@ export interface ClaudeDesktopProtectionStatus {
   matchesExpectedProxy: boolean
   failClosedArguments: string[]
   claudeCode: ClaudeCodeProtectionAudit
+  socketAudit: ClaudeSocketAudit
   warnings: string[]
 }
 
 export interface ClaudeDesktopLaunchResult {
-  status: 'launched' | 'activated'
+  status: 'launched' | 'activated' | 'relaunched'
   proxyServer: string
   httpPort: number
   socksPort?: number
   arguments: string[]
   warnings: string[]
+}
+
+export type ClaudeProtectionAlertStatus =
+  | 'ok'
+  | 'inactive'
+  | 'unprotected'
+  | 'portMismatch'
+  | 'socketLeak'
+  | 'proxyDown'
+  | 'configTampered'
+  | 'unconfirmed'
+
+export interface ClaudeProtectionAlertState {
+  status: ClaudeProtectionAlertStatus
+  summary: string
+  detail: string
+  runningProxyServer: string | null
+  expectedProxyServer: string | null
+  directExternalTcp: number
+  directExternalUdp: number
+  directExternalIpv6: number
+  canRelaunch: boolean
+  checkedAt: string
+}
+
+export interface ClaudeExitIpResult {
+  ip: string
+  ipVersion: 4 | 6
+  country?: string
+  countryCode?: string
+  region?: string
+  city?: string
+  asn?: string
+  organization?: string
+  provider: 'ip.sb' | 'ipwho.is'
+  nodeRoute: string
+  proxyPort: number
+  checkedAt: string
+  baselineStatus: 'initialized' | 'matched' | 'changed'
+  baselineIp?: string
+  baselineCountry?: string
+  baselineUpdatedAt?: string
 }
 
 const DESKTOP_STATES = new Set<ClaudeDesktopState>([
@@ -86,6 +156,26 @@ function stringList(value: unknown): string[] {
   if (!Array.isArray(value) || value.some((item) => typeof item !== 'string'))
     throw new Error('Claude 防直连状态字段无效。')
   return value as string[]
+}
+
+function nonNegativeInt(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0)
+    throw new Error(`${label}字段无效。`)
+  return value
+}
+
+export function validateClaudeSocketAudit(raw: unknown): ClaudeSocketAudit {
+  if (!isRecord(raw) || typeof raw.inspected !== 'boolean')
+    throw new Error('Claude 连接审计字段无效。')
+  return {
+    inspected: raw.inspected,
+    processCount: nonNegativeInt(raw.processCount, 'Claude 进程计数'),
+    proxiedCount: nonNegativeInt(raw.proxiedCount, 'Claude 代理连接计数'),
+    loopbackCount: nonNegativeInt(raw.loopbackCount, 'Claude 回环连接计数'),
+    directExternalTcp: nonNegativeInt(raw.directExternalTcp, 'Claude 直连 TCP 计数'),
+    directExternalUdp: nonNegativeInt(raw.directExternalUdp, 'Claude 直连 UDP 计数'),
+    directExternalIpv6: nonNegativeInt(raw.directExternalIpv6, 'Claude 直连 IPv6 计数')
+  }
 }
 
 export function validateClaudeDesktopStatus(raw: unknown): ClaudeDesktopProtectionStatus {
@@ -112,9 +202,15 @@ export function validateClaudeDesktopStatus(raw: unknown): ClaudeDesktopProtecti
       typeof code.configuredProxy !== 'string') ||
     typeof code.allFourMatch !== 'boolean' ||
     typeof code.pinnedToDedicated !== 'boolean' ||
-    typeof code.noProxySafe !== 'boolean'
+    typeof code.noProxySafe !== 'boolean' ||
+    (code.allProxySafe !== undefined && typeof code.allProxySafe !== 'boolean') ||
+    (code.browserPinned !== undefined && typeof code.browserPinned !== 'boolean')
   )
     throw new Error('Claude Code 审计状态无效。')
+  const socketAudit =
+    raw.socketAudit === undefined
+      ? { ...EMPTY_CLAUDE_SOCKET_AUDIT }
+      : validateClaudeSocketAudit(raw.socketAudit)
   return {
     installed: raw.installed,
     desktopState: state as ClaudeDesktopState,
@@ -127,8 +223,11 @@ export function validateClaudeDesktopStatus(raw: unknown): ClaudeDesktopProtecti
       configuredProxy: (code.configuredProxy as string | null | undefined) ?? null,
       allFourMatch: code.allFourMatch,
       pinnedToDedicated: code.pinnedToDedicated,
-      noProxySafe: code.noProxySafe
+      noProxySafe: code.noProxySafe,
+      allProxySafe: code.allProxySafe ?? true,
+      browserPinned: code.browserPinned ?? false
     },
+    socketAudit,
     warnings: stringList(raw.warnings)
   }
 }
@@ -136,7 +235,7 @@ export function validateClaudeDesktopStatus(raw: unknown): ClaudeDesktopProtecti
 export function validateClaudeDesktopLaunchResult(raw: unknown): ClaudeDesktopLaunchResult {
   if (!isRecord(raw)) throw new Error('Claude 安全启动回执无效。')
   if (
-    (raw.status !== 'launched' && raw.status !== 'activated') ||
+    (raw.status !== 'launched' && raw.status !== 'activated' && raw.status !== 'relaunched') ||
     typeof raw.proxyServer !== 'string' ||
     typeof raw.httpPort !== 'number' ||
     !Number.isInteger(raw.httpPort) ||

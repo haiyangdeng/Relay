@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import BasePage from '@renderer/components/base/base-page'
+import { RelayPageTitle } from '@renderer/components/relay/page-title'
 import { RelaySystemProxyPanel } from '@renderer/components/relay/system-proxy-panel'
 import type { LocalProxyState } from '../../../shared/relay/local-proxy'
 import './relay-workspace.css'
@@ -30,7 +31,7 @@ export default function RelaySystemProxyPage(): React.JSX.Element {
     }
   }, [])
   return (
-    <BasePage title="System Proxy">
+    <BasePage title={<RelayPageTitle group="sysproxy">系统代理</RelayPageTitle>}>
       <main className="relay-workspace">
         <RelaySystemProxyPanel busy={busy} onBusy={setBusy} defaultSettings={ports} />
       </main>

@@ -36,10 +36,9 @@ export function RelayFloatingView({
 
   return (
     <div
-      className="app-drag h-screen w-screen overflow-hidden"
+      className="relay-floating app-drag h-screen w-screen overflow-hidden"
       style={{
-        background: transparent ? 'rgba(237, 244, 242, 0.88)' : '#edf4f2',
-        color: '#20352f'
+        background: transparent ? 'rgb(var(--floating-rgb) / 0.88)' : 'rgb(var(--floating-rgb))'
       }}
     >
       <div className="floating-bg flex h-full w-full items-center gap-2 border border-divider p-2">

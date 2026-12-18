@@ -13,20 +13,20 @@ Relay 基于 Clash Party 与 Mihomo，将配置、订阅、代理组、分流规
 
 ## 下载
 
-需要 **macOS 13 或更新版本**。两种安装包均基于 V1.2.0（构建 34）同一份源码构建，首次安装使用空白配置；升级前请备份配置，从菜单完整退出 Relay 后安装。请勿将旧应用移入废纸篓，以免触发自动卸载。
+需要 **macOS 13 或更新版本**。两种安装包均基于 V1.2.0（构建 42）同一份源码构建，首次安装使用空白配置；升级前请备份配置，从菜单完整退出 Relay 后安装。请勿将旧应用移入废纸篓，以免触发自动卸载。
 
-| Mac 类型                    | 构建 | 验证情况                                                                                    | 安装包                                                                                                                 |
-| --------------------------- | ---- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Apple Silicon（M 系列芯片） | 34   | macOS 15.7.7 虚拟机验证升级、深浅色界面、Dock 恢复及普通代理启停                            | [下载 Apple Silicon 安装包](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0/Relay-1.2.0-macOS-arm64.pkg) |
-| Intel                       | 34   | 已核对安装内容，并用 Rosetta 验证原生组件、两套内核和 Electron 的 Node 模式。Intel 真机待验 | [下载 Intel 安装包](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0/Relay-1.2.0-macOS-x64.pkg)           |
+| Mac 类型                    | 构建 | 验证情况                                                                                                | 安装包                                                                                                                          |
+| --------------------------- | ---- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Apple Silicon（M 系列芯片） | 42   | macOS 15.7.7 虚拟机及宿主机验证升级、新双主题界面、Claude 进程树防直连审计、受管 TUN 监听识别与后台监控 | [下载 Apple Silicon 安装包](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.42/Relay-1.2.0-macOS-arm64.pkg) |
+| Intel                       | 42   | 已核对安装内容，并用 Rosetta 验证原生组件（992 项自测）、两套内核与捆绑资源一致性。Intel 真机界面待验   | [下载 Intel 安装包](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.42/Relay-1.2.0-macOS-x64.pkg)           |
 
-安装管理员组件需要 macOS 授权。应用采用 ad-hoc 签名，安装包未签名，未经 Apple 公证。[发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.2.0) · [SHA256SUMS](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0/SHA256SUMS) · [统一对应源码](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0/Relay-1.2.0.34-source.tar.gz)
+安装管理员组件需要 macOS 授权。应用采用 ad-hoc 签名，安装包未签名，未经 Apple 公证。[发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.2.0-build.42) · [SHA256SUMS](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.42/SHA256SUMS) · [统一对应源码](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.42/Relay-1.2.0.42-source.tar.gz)
 
 ## 功能
 
 - **代理工作区**：本地配置与订阅、代理组、节点选择与延迟检测、规则、DNS、嗅探、连接和日志；支持死会话自愈、只读 NTP 时钟偏移容错与休眠唤醒恢复。
 - **系统代理**：管理遵循 macOS 系统代理设置的应用，低延迟切换并保留 Relay 修改前的恢复记录。
-- **AI 客户端防直连与配置**：Claude / Codex 固定节点专用代理；在不依赖付费 Apple 系统扩展的前提下提供「安全启动 Claude 桌面端（断网不直连）」、进程启动参数核验与 Claude Code 配置备份、应用与恢复。
+- **AI 客户端防直连与配置**：Claude / Codex 固定节点专用代理；在不依赖付费 Apple 系统扩展的前提下提供「代理启动 / 安全重启 Claude 桌面端（断网不直连）」、Darwin 进程树 IPv4/IPv6 TCP/UDP 实时连接审计、8 秒本地后台保护监控与告警、手动固定节点出口 IP 基线核验，以及 Claude Code 配置备份、应用与恢复（支持 `NODE_USE_ENV_PROXY=1`、`NO_PROXY` / `ALL_PROXY` 安全核验与全量备份事务回溯）。
 - **桌面应用启动**可从「桌面登录」查看 Claude 与 Antigravity 的运行状态、核对代理端口并启动应用。Claude 使用专用监听，Antigravity 使用当前本地 HTTP 代理。
 - **浏览器与登录**：独立 Chrome 配置目录和专用代理入口；与防直连启动打通的 Edge 桌面专用登录与默认浏览器恢复流程。
 - **日常操作**：在设置首页启用登录自启动、菜单栏快捷操作、关闭窗口后后台运行及点击 Dock 图标恢复主窗口、状态与流量统计、备份与恢复。

@@ -252,7 +252,7 @@ enum RelayAutomaticUninstall {
                         continue
                     }
                     var changed = now, result = currentJSON
-                    for key in NetworkConfiguration.claudeEnvironmentKeys where now[key] as? String == installed[key] {
+                    for (key, expected) in installed where now[key] as? String == expected {
                         if let value = before[key] { changed[key] = value } else { changed.removeValue(forKey: key) }
                     }
                     if changed.isEmpty, originalJSON["env"] == nil { result.removeValue(forKey: "env") }
@@ -280,9 +280,12 @@ enum RelayAutomaticUninstall {
         return (1024...65535).contains(port)
     }
     private static func installedEnvironment(_ entry: BackupEntry, original: [String: Any], current: [String: Any], paths: RelayPreferenceStore) throws -> [String: String]? {
-        let keys = NetworkConfiguration.claudeEnvironmentKeys, originalEnvironment = original["env"] as? [String: Any] ?? [:]
+        let keys = Set(NetworkConfiguration.claudeEnvironmentKeys)
+        let allowed = keys.union(NetworkConfiguration.claudeOptionalProxyKeys)
+        let originalEnvironment = original["env"] as? [String: Any] ?? [:]
         func proven(_ fields: [String: String]) throws -> Bool {
-            guard Set(fields.keys) == Set(keys) else { return false }
+            let fieldKeys = Set(fields.keys)
+            guard keys.isSubset(of: fieldKeys), fieldKeys.isSubset(of: allowed) else { return false }
             var object = original, environment = originalEnvironment
             for (key, value) in fields { environment[key] = value }
             object["env"] = environment

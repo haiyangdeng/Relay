@@ -20,10 +20,7 @@ struct RelayEdgeInspection: Encodable {
     let status: String
     let canOpenProfile: Bool
     let revision: String
-    let warnings = ["只检查当前用户可读到的已知 Edge 策略，不能排除云端、组织或其他来源的策略。",
-        "打开前必须在设备管理和 edge://policy 人工核对；不会删除、覆盖或绕过组织管理。",
-        "描述文件作用于当前用户全部 Edge 资料。安装后需自行完全退出并重开 Edge，再重新检测；助手不会关闭浏览器。",
-        "基础策略匹配不代表运行中的 Edge 已加载、DNS/WebRTC 零泄漏或账号风险已验收。"]
+    let warnings: [String]
 }
 struct RelayEdgeToolResult: Encodable {
     let status = "requested"
@@ -64,7 +61,11 @@ enum RelayEdgeTools {
     // Presence is a reason to review, not proof that every listed value is harmful.
     static let additionalKeys = ["ProxyMode", "ProxyServer", "ProxyPacUrl", "ProxyBypassList",
         "WebRtcIPHandlingUrl", "WebRtcLocalIpsAllowedUrls", "DnsOverHttpsTemplates"]
-    static var allKeys: [String] { (Array(NetworkConfiguration.expectedEdgePolicies.keys) + additionalKeys).sorted() }
+    static var allKeys: [String] {
+        (Array(NetworkConfiguration.expectedEdgePolicies.keys) +
+         Array(NetworkConfiguration.recommendedEdgePolicies.keys) +
+         additionalKeys).sorted()
+    }
     static let settingsURL = URL(fileURLWithPath: "/System/Applications/System Settings.app", isDirectory: true)
     static let deviceURL = URL(string: "x-apple.systempreferences:com.apple.Profiles-Settings.extension")!
     static let policyURL = URL(string: "edge://policy")!
@@ -92,8 +93,29 @@ enum RelayEdgeTools {
         let revision = NetworkConfiguration.digest(try NetworkConfiguration.encode([
             "version": 1, "edgeInstalled": installed, "observations": observations,
             "expected": expected]))
+        var warnings = [
+            "只检查当前用户可读到的已知 Edge 策略，不能排除云端、组织或其他来源的策略。",
+            "打开前必须在设备管理和 edge://policy 人工核对；不会删除、覆盖或绕过组织管理。",
+            "描述文件作用于当前用户全部 Edge 资料。安装后需自行完全退出并重开 Edge，再重新检测；助手不会关闭浏览器。",
+            "基础策略匹配不代表运行中的 Edge 已加载、DNS/WebRTC 零泄漏或账号风险已验收。"
+        ]
+        let quicValue = values["QuicAllowed"]
+        let quicForced = forced.contains("QuicAllowed")
+        let quicDisabledForced = quicForced && (quicValue.map { NSDictionary(dictionary: ["v": $0]).isEqual(to: ["v": false]) } ?? false)
+        let dnsClientValue = values["BuiltInDnsClientEnabled"]
+        let dnsClientForced = forced.contains("BuiltInDnsClientEnabled")
+        let dnsClientDisabledForced = dnsClientForced && (dnsClientValue.map { NSDictionary(dictionary: ["v": $0]).isEqual(to: ["v": false]) } ?? false)
+        if quicForced && !quicDisabledForced {
+            warnings.append("检测到 Edge 策略 QuicAllowed 被强制启用，可能导致 HTTP/3 QUIC 绕过常规 TCP 代理，请核对策略来源。")
+        }
+        if dnsClientForced && !dnsClientDisabledForced {
+            warnings.append("检测到 Edge 策略 BuiltInDnsClientEnabled 被强制启用，可能允许内置 DNS 客户端绕过系统/代理策略，请核对来源。")
+        }
+        if status == "configured" && (!quicDisabledForced || !dnsClientDisabledForced) {
+            warnings.append("当前已生效的 Edge 描述文件未包含全部加固项（QuicAllowed=false、BuiltInDnsClientEnabled=false）；如需进一步加固，可在设备管理移除旧描述文件后重新安装新版。")
+        }
         return RelayEdgeInspection(edgeInstalled: installed, policies: policies, reviewKeys: reviewKeys,
-            status: status, canOpenProfile: status == "needsInstall", revision: revision)
+            status: status, canOpenProfile: status == "needsInstall", revision: revision, warnings: warnings)
     }
     private static func requireOwnedDirectory(_ directory: URL, home: URL) throws {
         try NetworkConfiguration.checkPlainPath(directory)
@@ -116,6 +138,10 @@ enum RelayEdgeTools {
         try requireOwnedDirectory(directory, home: paths.home)
         let target = directory.appendingPathComponent("Claude-Edge-Network.mobileconfig")
         if let previous = try RelayRecoveryInspector.read(target, limit: 65536) {
+            let metaKeys = Set(["PayloadType", "PayloadVersion", "PayloadIdentifier", "PayloadUUID", "PayloadDisplayName"])
+            let coreKeys = Set(NetworkConfiguration.expectedEdgePolicies.keys)
+            let v2Keys = coreKeys.union(["QuicAllowed"])
+            let fullKeys = coreKeys.union(NetworkConfiguration.recommendedEdgePolicies.keys)
             guard previous.mode == 0o600,
                   let profile = try PropertyListSerialization.propertyList(from: previous.data, format: nil) as? [String: Any],
                   profile["PayloadIdentifier"] as? String == "local.claude.edge-network",
@@ -126,8 +152,14 @@ enum RelayEdgeTools {
                   content[0]["PayloadType"] as? String == "com.microsoft.Edge",
                   NetworkConfiguration.expectedEdgePolicies.allSatisfy({ key, value in
                       NSDictionary(dictionary: ["v": value]).isEqual(to: ["v": content[0][key] ?? NSNull()])
-                  }), Set(content[0].keys).subtracting(NetworkConfiguration.expectedEdgePolicies.keys)
-                    == Set(["PayloadType", "PayloadVersion", "PayloadIdentifier", "PayloadUUID", "PayloadDisplayName"]) else {
+                  }),
+                  NetworkConfiguration.recommendedEdgePolicies.allSatisfy({ key, value in
+                      content[0][key] == nil || NSDictionary(dictionary: ["v": value]).isEqual(to: ["v": content[0][key] ?? NSNull()])
+                  }),
+                  {
+                      let payloadKeys = Set(content[0].keys).subtracting(metaKeys)
+                      return payloadKeys == coreKeys || payloadKeys == v2Keys || payloadKeys == fullKeys
+                  }() else {
                 throw AssistantError("暂存路径已有未知或改动文件，请人工核对；未替换。")
             }
         }

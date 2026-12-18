@@ -88,7 +88,16 @@ enum RelayCodeConfiguration {
             }
         }
         let bypass = try NetworkConfiguration.mergedNoProxy(existing: bypasses, additions: settings.internalExceptions)
-        for key in ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"] { env[key] = "http://127.0.0.1:\(settings.httpPort)" }
+        let proxyURL = "http://127.0.0.1:\(settings.httpPort)"
+        for key in ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"] { env[key] = proxyURL }
+        for key in NetworkConfiguration.claudeOptionalProxyKeys {
+            if let existing = env[key] {
+                guard let value = existing as? String else { throw AssistantError("已有 ALL_PROXY 字段类型异常，未准备写入。") }
+                if !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    env[key] = proxyURL
+                }
+            }
+        }
         env["NO_PROXY"] = bypass; env["no_proxy"] = bypass; env["BROWSER"] = helper.path
         code["env"] = env
         var state = try json(2), doh = try object(state, "dns_over_https")

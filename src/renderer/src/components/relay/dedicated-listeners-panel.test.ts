@@ -51,21 +51,36 @@ describe('dedicated listener entry points', () => {
         configuredProxy: 'http://127.0.0.1:17891',
         allFourMatch: true,
         pinnedToDedicated: true,
-        noProxySafe: true
+        noProxySafe: true,
+        allProxySafe: true,
+        browserPinned: true
+      },
+      socketAudit: {
+        inspected: true,
+        processCount: 4,
+        proxiedCount: 2,
+        loopbackCount: 3,
+        directExternalTcp: 0,
+        directExternalUdp: 0,
+        directExternalIpv6: 0
       },
       warnings: []
     })
     expect(status.desktopState).toBe('protected')
     expect(status.claudeCode.pinnedToDedicated).toBe(true)
+    expect(status.claudeCode.allProxySafe).toBe(true)
+    expect(status.claudeCode.browserPinned).toBe(true)
+    expect(status.socketAudit.inspected).toBe(true)
+    expect(status.socketAudit.directExternalIpv6).toBe(0)
     const launched = validateClaudeDesktopLaunchResult({
-      status: 'launched',
+      status: 'relaunched',
       proxyServer: 'socks5://127.0.0.1:17890',
       httpPort: 17891,
       socksPort: 17890,
       arguments: ['--proxy-server=socks5://127.0.0.1:17890'],
       warnings: []
     })
-    expect(launched.status).toBe('launched')
+    expect(launched.status).toBe('relaunched')
     expect(() => validateClaudeDesktopStatus({ desktopState: 'bogus' })).toThrow()
     expect(() =>
       validateClaudeDesktopLaunchResult({ status: 'launched', proxyServer: 'x', httpPort: 80 })

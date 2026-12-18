@@ -119,6 +119,7 @@ final class NetworkConfiguration {
     let support: URL
     let bundle: Bundle
     static let claudeEnvironmentKeys = ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "NO_PROXY", "no_proxy", "BROWSER"]
+    static let claudeOptionalProxyKeys = ["ALL_PROXY", "all_proxy"]
     static let claudeDomains = ["anthropic.com", "claude.ai", "claude.com", "claudeusercontent.com"]
     static let codexDomains = ["openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com"]
     static let edgeDomain = "com.microsoft.Edge"
@@ -421,6 +422,11 @@ final class NetworkConfiguration {
     static var expectedEdgePolicies: [String: Any] {
         ["ProxySettings": ["ProxyMode": "fixed_servers", "ProxyServer": "socks5://127.0.0.1:17890", "ProxyBypassList": "localhost;*.localhost;127.0.0.1;[::1]"], "DnsOverHttpsMode": "off", "WebRtcLocalhostIpHandling": "disable_non_proxied_udp", "NetworkPredictionOptions": 2]
     }
+    /// Additional hardening policies written into newly generated Edge profiles
+    /// without breaking backward compatibility for already-installed 4-key profiles.
+    static var recommendedEdgePolicies: [String: Any] {
+        ["QuicAllowed": false, "BuiltInDnsClientEnabled": false]
+    }
     static func assessEdgePolicies(values: [String: Any], forced: Set<String>) -> [PolicyStatus] {
         let expected = expectedEdgePolicies
         return expected.keys.sorted().map { key in
@@ -443,11 +449,12 @@ final class NetworkConfiguration {
         var policy: [String: Any] = ["PayloadType": edgeDomain, "PayloadVersion": 1,
             "PayloadIdentifier": "local.claude.edge-network.edge", "PayloadUUID": UUID().uuidString,
             "PayloadDisplayName": "Edge 专用代理及隐私设置"]
+        policy.merge(recommendedEdgePolicies) { _, new in new }
         policy.merge(expectedEdgePolicies) { _, new in new }
         let profile: [String: Any] = ["PayloadType": "Configuration", "PayloadVersion": 1,
             "PayloadIdentifier": "local.claude.edge-network", "PayloadUUID": UUID().uuidString,
             "PayloadDisplayName": "Claude 专用 Edge 网络设置", "PayloadScope": "User", "PayloadRemovalDisallowed": false,
-            "PayloadDescription": "只管理当前用户的 Edge：通过 127.0.0.1:17890，保留回环直连。适用于专用 Edge 的所有资料，可在设备管理中移除。", "PayloadContent": [policy]]
+            "PayloadDescription": "只管理当前用户的 Edge：通过 127.0.0.1:17890，保留回环直连并禁用 QUIC。适用于专用 Edge 的所有资料，可在设备管理中移除。", "PayloadContent": [policy]]
         return try PropertyListSerialization.data(fromPropertyList: profile, format: .xml, options: 0)
     }
     func makeEdgeProfile() throws -> URL {
@@ -539,7 +546,13 @@ final class NetworkConfiguration {
         if let existing = root["env"], !(existing is [String: Any]) { throw AssistantError("Claude env 字段不是对象，已停止修改。") }
         var env = root["env"] as? [String: Any] ?? [:]
         let bypass = try Self.mergedNoProxy(existing: [env["NO_PROXY"] as? String ?? "", env["no_proxy"] as? String ?? ""], additions: settings.internalExceptions)
-        for key in ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"] { env[key] = "http://127.0.0.1:\(settings.httpPort)" }
+        let proxyURL = "http://127.0.0.1:\(settings.httpPort)"
+        for key in ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"] { env[key] = proxyURL }
+        for key in Self.claudeOptionalProxyKeys {
+            if let existing = env[key] as? String, !existing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                env[key] = proxyURL
+            }
+        }
         env["NO_PROXY"] = bypass; env["no_proxy"] = bypass; env["BROWSER"] = executable.path
         root["env"] = env
         return try install([(claudeSettings, try Self.encode(root), 0o600),
@@ -781,7 +794,13 @@ final class NetworkConfiguration {
                 if write.0.path == claudeSettings.path,
                    let object = try? Self.json(write.1), let environment = object["env"] as? [String: Any],
                    Self.claudeEnvironmentKeys.allSatisfy({ environment[$0] is String }) {
-                    entry.installedEnvironment = Dictionary(uniqueKeysWithValues: Self.claudeEnvironmentKeys.map { ($0, environment[$0] as! String) })
+                    var captured = Dictionary(uniqueKeysWithValues: Self.claudeEnvironmentKeys.map { ($0, environment[$0] as! String) })
+                    for key in Self.claudeOptionalProxyKeys {
+                        if let value = environment[key] as? String, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            captured[key] = value
+                        }
+                    }
+                    entry.installedEnvironment = captured
                 }
                 entries.append(entry)
             }

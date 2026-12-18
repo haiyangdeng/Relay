@@ -20,6 +20,7 @@ import {
 } from '@renderer/components/relay/workspace-section'
 import { useProfileConfig } from '@renderer/hooks/use-profile-config'
 import BasePage from '@renderer/components/base/base-page'
+import { RelayPageTitle } from '@renderer/components/relay/page-title'
 import { RelayOverviewPanel } from '@renderer/components/relay/overview-panel'
 import { RelayDraftArtifacts } from '@renderer/components/relay/draft-artifacts'
 import { RelayDiagnosticsPanel } from '@renderer/components/relay/diagnostics-panel'
@@ -75,6 +76,7 @@ import {
   RelayPreferencesPanel,
   mergeLoadedPreferences
 } from '@renderer/components/relay/preferences-panel'
+import type { ClaudeProtectionAlertState } from '../../../shared/relay/ai-clients'
 import type { RelayShellState } from '../../../shared/relay/shell'
 import { SIMPLE_MODULES, type SimpleModule } from '../../../shared/simple-config'
 import type { TunSessionState } from '../../../shared/relay/tun'
@@ -246,6 +248,9 @@ export default function RelayWorkspace(): React.JSX.Element {
   const [desktopNotice, setDesktopNotice] = useState('')
   const [desktopState, setDesktopState] = useState<RelayDesktopState>()
   const [desktopSessionNotice, setDesktopSessionNotice] = useState('')
+  const [claudeAlert, setClaudeAlert] = useState<ClaudeProtectionAlertState | null>(null)
+  const [claudeAlertBusy, setClaudeAlertBusy] = useState(false)
+  const [claudeAlertNotice, setClaudeAlertNotice] = useState('')
   const [edgeReport, setEdgeReport] = useState<RelayEdgePreparation>()
   const [edgeNotice, setEdgeNotice] = useState('')
   const [guardReadiness, setGuardReadiness] = useState<RelayGuardReadiness>()
@@ -1657,8 +1662,59 @@ export default function RelayWorkspace(): React.JSX.Element {
     }
   }
 
+  useEffect(() => {
+    if (status?.nativeReady !== true) return
+    let active = true
+    const off = window.electron.ipcRenderer.on('relayClaudeProtectionAlert', (_event, payload) => {
+      if (!active || !payload || typeof payload !== 'object') return
+      setClaudeAlert(payload as ClaudeProtectionAlertState)
+    })
+    void window.electron.ipcRenderer
+      .invoke('relayClaudeProtectionState')
+      .then((state) => {
+        if (active && state && typeof state === 'object') {
+          setClaudeAlert(state as ClaudeProtectionAlertState)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+      off()
+    }
+  }, [status?.nativeReady])
+
+  const relaunchFromAlert = async (): Promise<void> => {
+    if (claudeAlertBusy || busy) return
+    setClaudeAlertBusy(true)
+    setClaudeAlertNotice('')
+    try {
+      await window.electron.ipcRenderer.invoke('relayClaudeDesktopRelaunch')
+      const next = (await window.electron.ipcRenderer
+        .invoke('relayClaudeProtectionState')
+        .catch(() => null)) as ClaudeProtectionAlertState | null
+      if (next) setClaudeAlert(next)
+    } catch (err) {
+      setClaudeAlertNotice(err instanceof Error ? err.message : '安全重启 Claude 失败。')
+    } finally {
+      setClaudeAlertBusy(false)
+    }
+  }
+
+  const showClaudeAlert =
+    !!claudeAlert && claudeAlert.status !== 'ok' && claudeAlert.status !== 'inactive'
+
   return (
-    <BasePage ref={pageRef} title={RELAY_WORKSPACE_PANELS[activePanel].title} contained hidePin>
+    <BasePage
+      ref={pageRef}
+      title={
+        <RelayPageTitle group={RELAY_WORKSPACE_PANELS[activePanel].group}>
+          {RELAY_WORKSPACE_PANELS[activePanel].title}
+        </RelayPageTitle>
+      }
+      header={<RelayWorkspaceTabs active={activePanel} />}
+      contained
+      hidePin
+    >
       <div
         key={restoredRevision}
         className="relay-workspace relay-module-page"
@@ -1668,7 +1724,43 @@ export default function RelayWorkspace(): React.JSX.Element {
         {shellState?.settings.customCSS && (
           <style data-relay-custom-style>{shellState.settings.customCSS}</style>
         )}
-        <RelayWorkspaceTabs active={activePanel} />
+        {showClaudeAlert && claudeAlert && (
+          <div
+            className={`relay-claude-alert ${claudeAlert.status === 'socketLeak' || claudeAlert.status === 'unprotected' ? 'is-danger' : 'is-warn'}`}
+            role="alert"
+          >
+            <div className="relay-claude-alert-body">
+              <strong>{claudeAlert.summary}</strong>
+              <p>{claudeAlert.detail}</p>
+              {claudeAlertNotice && <p>{claudeAlertNotice}</p>}
+            </div>
+            <div className="relay-claude-alert-actions">
+              {claudeAlert.canRelaunch && (
+                <button
+                  type="button"
+                  disabled={claudeAlertBusy || busy}
+                  onClick={() => void relaunchFromAlert()}
+                >
+                  {claudeAlertBusy ? '安全重启中…' : '安全重启 Claude'}
+                </button>
+              )}
+              {claudeAlert.status === 'configTampered'
+                ? activePanel !== 'clients' && (
+                    <button type="button" onClick={() => navigate(relayWorkspaceLink('clients'))}>
+                      前往 Claude 与 Codex
+                    </button>
+                  )
+                : activePanel !== 'desktop-login' && (
+                    <button
+                      type="button"
+                      onClick={() => navigate(relayWorkspaceLink('desktop-login'))}
+                    >
+                      前往桌面登录
+                    </button>
+                  )}
+            </div>
+          </div>
+        )}
         {inventoryError && !profileInventory && activePanel !== 'profiles' && (
           <div className="relay-notice" role="alert">
             配置列表读取失败。

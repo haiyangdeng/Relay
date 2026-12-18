@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { IoRefreshOutline } from 'react-icons/io5'
-import type { ClaudeDesktopLaunchResult } from '../../../../shared/relay/ai-clients'
+import {
+  hasDirectExternalSocket,
+  type ClaudeDesktopLaunchResult,
+  type ClaudeExitIpResult
+} from '../../../../shared/relay/ai-clients'
 import type { RelayDesktopAction, RelayDesktopState } from '../../../../shared/relay/desktop'
 import type {
   AntigravityLaunchResult,
@@ -15,33 +19,80 @@ function portOf(server: string | null): string | undefined {
 
 function appPresentation(id: AppId, apps?: RelayDesktopAppsStatus) {
   const info = apps?.[id]
-  if (!apps || !info) return { tone: 'idle', detail: '待检测', available: false }
+  if (!apps || !info)
+    return { tone: 'idle', detail: '待检测', available: false, canRelaunch: false }
   const state = 'desktopState' in info ? info.desktopState : info.appState
   const live = id === 'claude' ? apps.claudeProxyLive : apps.antigravityProxyLive
   const expected = portOf(info.expectedProxyServer)
   const running = portOf(info.runningProxyServer)
+  const socketAudit = 'socketAudit' in info ? info.socketAudit : undefined
+  const socketLeak = id === 'claude' && hasDirectExternalSocket(socketAudit)
   if (!info.installed || state === 'notInstalled')
-    return { tone: 'idle', detail: '未安装', available: false }
+    return { tone: 'idle', detail: '未安装', available: false, canRelaunch: false }
+  if (socketLeak) {
+    return {
+      tone: 'warn',
+      detail: '检测到进程树存在外网直连，请立即安全重启',
+      available: false,
+      canRelaunch: live === true
+    }
+  }
   if (state === 'unprotected' || state === 'unconfirmed') {
     const reason = state === 'unprotected' ? '未绑定代理' : '代理参数未确认'
-    return { tone: 'warn', detail: `${reason}，请先按 ⌘Q 退出应用`, available: false }
+    return {
+      tone: 'warn',
+      detail:
+        id === 'claude' && live === true
+          ? `${reason}，可一键安全重启`
+          : `${reason}，请先按 ⌘Q 退出应用`,
+      available: false,
+      canRelaunch: id === 'claude' && live === true
+    }
   }
   if (live !== true || !expected)
     return {
       tone: 'idle',
       detail: id === 'claude' ? '请先开启 AI 专用监听' : '请先启动本地代理',
-      available: false
+      available: false,
+      canRelaunch: false
     }
   if (state === 'protected' && (!info.matchesExpectedProxy || !running)) {
     const reason =
       running && running !== expected ? `端口 ${running} 与 ${expected} 不符` : '代理不匹配'
-    return { tone: 'warn', detail: `${reason}，请先按 ⌘Q 退出应用`, available: false }
+    return {
+      tone: 'warn',
+      detail: id === 'claude' ? `${reason}，可一键安全重启` : `${reason}，请先按 ⌘Q 退出应用`,
+      available: false,
+      canRelaunch: id === 'claude'
+    }
+  }
+  if (
+    id === 'claude' &&
+    state === 'protected' &&
+    socketAudit &&
+    (!socketAudit.inspected || socketAudit.processCount <= 0)
+  ) {
+    return {
+      tone: 'warn',
+      detail: '连接审计未完成，无法确认零直连',
+      available: false,
+      canRelaunch: true
+    }
   }
   const proxy = id === 'claude' ? '专用代理' : 'HTTP 代理'
+  const auditSuffix =
+    id === 'claude' &&
+    state === 'protected' &&
+    socketAudit?.inspected &&
+    socketAudit.processCount > 0
+      ? ' · 0 外网直连'
+      : ''
   return {
     tone: state === 'protected' ? 'ok' : 'idle',
-    detail: state === 'protected' ? `代理运行中 · ${running}` : `${proxy} · ${expected}`,
-    available: true
+    detail:
+      state === 'protected' ? `代理运行中 · ${running}${auditSuffix}` : `${proxy} · ${expected}`,
+    available: true,
+    canRelaunch: false
   }
 }
 
@@ -110,6 +161,8 @@ export function RelayDesktopAppsPanel({
   const [loading, setLoading] = useState(false)
   const [readFailed, setReadFailed] = useState(false)
   const [launching, setLaunching] = useState<AppId | null>(null)
+  const [checkingExitIp, setCheckingExitIp] = useState(false)
+  const [exitIp, setExitIp] = useState<ClaudeExitIpResult>()
   const [notice, setNotice] = useState('')
   const readSequence = useRef(0)
 
@@ -123,10 +176,12 @@ export function RelayDesktopAppsPanel({
       )) as RelayDesktopAppsStatus
       if (sequence !== readSequence.current) return
       setApps(result)
+      if (result.claudeProxyLive !== true) setExitIp(undefined)
       setReadFailed(false)
     } catch {
       if (sequence !== readSequence.current) return
       setApps(undefined)
+      setExitIp(undefined)
       setReadFailed(true)
     } finally {
       if (sequence === readSequence.current) setLoading(false)
@@ -147,15 +202,27 @@ export function RelayDesktopAppsPanel({
     return () => window.removeEventListener('focus', onFocus)
   }, [active, ready, refreshKey, refresh])
 
-  const launch = async (id: AppId): Promise<void> => {
-    if (launching || busy || loading || !ready || !appPresentation(id, apps).available) return
+  const launch = async (id: AppId, relaunch = false): Promise<void> => {
+    const presentation = appPresentation(id, apps)
+    const allowed = relaunch ? id === 'claude' && presentation.canRelaunch : presentation.available
+    if (launching || busy || loading || !ready || !allowed) return
     setLaunching(id)
     setNotice('')
     try {
-      const result = (await window.electron.ipcRenderer.invoke(
-        id === 'claude' ? 'relayClaudeDesktopLaunch' : 'relayAntigravityLaunch'
-      )) as ClaudeDesktopLaunchResult | AntigravityLaunchResult
-      const action = result.status === 'activated' ? '已切换到' : '已启动'
+      const channel =
+        id === 'claude'
+          ? relaunch
+            ? 'relayClaudeDesktopRelaunch'
+            : 'relayClaudeDesktopLaunch'
+          : 'relayAntigravityLaunch'
+      const result = (await window.electron.ipcRenderer.invoke(channel)) as
+        ClaudeDesktopLaunchResult | AntigravityLaunchResult
+      const action =
+        result.status === 'activated'
+          ? '已切换到'
+          : result.status === 'relaunched'
+            ? '已安全重启'
+            : '已启动'
       setNotice(
         result.warnings.join(' ') || `${action} ${apps?.[id].appName}（${result.proxyServer}）。`
       )
@@ -163,7 +230,7 @@ export function RelayDesktopAppsPanel({
       const detail =
         error instanceof Error
           ? error.message.replace(
-              /^Error invoking remote method 'relay(?:ClaudeDesktop|Antigravity)Launch': (?:Error: )?/,
+              /^Error invoking remote method 'relay(?:ClaudeDesktop(?:Launch|Relaunch)|AntigravityLaunch)': (?:Error: )?/,
               ''
             )
           : ''
@@ -174,24 +241,68 @@ export function RelayDesktopAppsPanel({
     }
   }
 
+  const checkExitIp = async (confirmBaseline?: { ip: string; route: string }): Promise<void> => {
+    if (checkingExitIp || busy || !ready || apps?.claudeProxyLive !== true) return
+    setCheckingExitIp(true)
+    setExitIp(undefined)
+    setNotice('')
+    try {
+      const result = (await window.electron.ipcRenderer.invoke(
+        'relayClaudeExitIpCheck',
+        confirmBaseline
+          ? {
+              acceptBaselineIp: confirmBaseline.ip,
+              acceptBaselineRoute: confirmBaseline.route
+            }
+          : undefined
+      )) as ClaudeExitIpResult
+      setExitIp(result)
+      if (confirmBaseline) {
+        setNotice(`已更新固定节点「${result.nodeRoute}」出口 IP 基线。`)
+      }
+    } catch (error) {
+      setExitIp(undefined)
+      const detail =
+        error instanceof Error
+          ? error.message.replace(
+              /^Error invoking remote method 'relayClaudeExitIpCheck': (?:Error: )?/,
+              ''
+            )
+          : ''
+      setNotice(detail || '核验专用节点出口 IP 失败，请确认固定节点已连通。')
+    } finally {
+      setCheckingExitIp(false)
+    }
+  }
+
   const login = loginPresentation(desktopState)
   const locked = !ready || busy || !!launching
   return (
     <section className="relay-panel relay-desktop-apps" aria-label="桌面应用快捷启动">
       <div className="relay-desktop-apps-header">
         <h2>应用启动</h2>
-        <button
-          type="button"
-          className="relay-desktop-apps-refresh"
-          disabled={!ready || loading || !!launching}
-          onClick={() => {
-            setNotice('')
-            void refresh()
-          }}
-        >
-          <IoRefreshOutline size={15} aria-hidden="true" />
-          {loading ? '刷新中…' : '刷新'}
-        </button>
+        <div className="relay-desktop-apps-toolbar">
+          <button
+            type="button"
+            disabled={!ready || busy || checkingExitIp || apps?.claudeProxyLive !== true}
+            title="仅在手动点击时经由固定节点专用代理核验实际出口 IP"
+            onClick={() => void checkExitIp(undefined)}
+          >
+            {checkingExitIp ? '核验出口中…' : '核验出口 IP'}
+          </button>
+          <button
+            type="button"
+            className="relay-desktop-apps-refresh"
+            disabled={!ready || loading || !!launching}
+            onClick={() => {
+              setNotice('')
+              void refresh()
+            }}
+          >
+            <IoRefreshOutline size={15} aria-hidden="true" />
+            {loading ? '刷新中…' : '刷新'}
+          </button>
+        </div>
       </div>
       <div className="relay-desktop-apps-grid">
         {(['claude', 'antigravity'] as const).map((id) => {
@@ -248,12 +359,22 @@ export function RelayDesktopAppsPanel({
                     {session?.label ?? 'Edge 登录…'}
                   </button>
                 )}
-                {!session && (
+                {!session && status.canRelaunch && (
+                  <button
+                    type="button"
+                    className="is-primary"
+                    disabled={locked || loading}
+                    onClick={() => void launch(id, true)}
+                  >
+                    {launching === id ? '重启中…' : '安全重启'}
+                  </button>
+                )}
+                {!session && !status.canRelaunch && (
                   <button
                     type="button"
                     className="is-primary"
                     disabled={locked || loading || !status.available}
-                    onClick={() => void launch(id)}
+                    onClick={() => void launch(id, false)}
                   >
                     {launching === id
                       ? '处理中…'
@@ -267,6 +388,36 @@ export function RelayDesktopAppsPanel({
           )
         })}
       </div>
+      {exitIp && (
+        <div
+          className={`relay-exit-ip-bar ${exitIp.baselineStatus === 'changed' ? 'is-warn' : ''}`}
+          role="status"
+        >
+          <div>
+            <strong>
+              固定节点「{exitIp.nodeRoute}」出口：{exitIp.ip}（IPv{exitIp.ipVersion}
+              {exitIp.country ? ` · ${exitIp.country}` : ''}
+              {exitIp.organization ? ` · ${exitIp.organization}` : ''}）
+            </strong>
+            <span>
+              {exitIp.baselineStatus === 'initialized'
+                ? '已建立本地出口 IP 基线'
+                : exitIp.baselineStatus === 'matched'
+                  ? '与本地基线一致'
+                  : `出口 IP 已相对基线变化（原基线：${exitIp.baselineIp ?? '未知'}${exitIp.baselineCountry ? ` · ${exitIp.baselineCountry}` : ''}）`}
+            </span>
+          </div>
+          {exitIp.baselineStatus === 'changed' && (
+            <button
+              type="button"
+              disabled={checkingExitIp || busy}
+              onClick={() => void checkExitIp({ ip: exitIp.ip, route: exitIp.nodeRoute })}
+            >
+              确认为新基线
+            </button>
+          )}
+        </div>
+      )}
       {readFailed && (
         <p className="relay-desktop-apps-notice" role="alert">
           读取应用状态失败，请刷新重试。

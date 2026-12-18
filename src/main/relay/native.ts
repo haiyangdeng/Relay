@@ -257,12 +257,13 @@ export function claudeDesktopStatusNative(
 export function claudeDesktopLaunchNative(
   executable: string,
   context: RelayStateContext,
-  ports: { httpPort: number; socksPort?: number }
+  ports: { httpPort: number; socksPort?: number; replaceUnprotected?: boolean }
 ): Promise<ClaudeDesktopLaunchResult> {
   return invokeNative(executable, '--claude-desktop-launch', {
     context,
     httpPort: ports.httpPort,
-    ...(ports.socksPort !== undefined ? { socksPort: ports.socksPort } : {})
+    ...(ports.socksPort !== undefined ? { socksPort: ports.socksPort } : {}),
+    ...(ports.replaceUnprotected === true ? { replaceUnprotected: true } : {})
   }).then(validateClaudeDesktopLaunchResult)
 }
 export function desktopAppsStatusNative(
@@ -294,6 +295,24 @@ export function antigravityLaunchNative(
     context,
     httpPort: ports.httpPort
   }).then(validateAntigravityLaunchResult)
+}
+export function verifyChildTcpListenerNative(
+  executable: string,
+  input: { parentPid: number; port: number; expectedCommand?: string }
+): Promise<boolean> {
+  if (!Number.isInteger(input.parentPid) || input.parentPid <= 0) return Promise.resolve(false)
+  if (!Number.isInteger(input.port) || input.port < 1024 || input.port > 65535)
+    return Promise.resolve(false)
+  return invokeNative(executable, '--verify-child-tcp-listener', {
+    parentPid: input.parentPid,
+    port: input.port,
+    ...(input.expectedCommand ? { expectedCommand: input.expectedCommand } : {})
+  })
+    .then((raw) => {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false
+      return (raw as Record<string, unknown>).owned === true
+    })
+    .catch(() => false)
 }
 export function prepareCodeNative(
   executable: string,
@@ -496,6 +515,7 @@ function invokeNative(
     | '--claude-desktop-launch'
     | '--desktop-apps-status'
     | '--antigravity-launch'
+    | '--verify-child-tcp-listener'
     | '--core-record-recovery'
     | '--core-preferences'
     | '--backup-move'
@@ -545,6 +565,11 @@ function invokeNative(
         claudeSocksPort?: number
         antigravityHttpPort?: number
         includeIcons?: boolean
+      }
+    | {
+        parentPid: number
+        port: number
+        expectedCommand?: string
       }
     | ({ action: 'save'; context: RelayStateContext } & RelaySavePreferencesRequest)
 ): Promise<unknown> {

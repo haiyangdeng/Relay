@@ -22,6 +22,7 @@ private struct PreviewInput: Decodable {
             results.append(await runRelayEdgeToolSelfTests())
             results.append(await runRelayClaudeLauncherSelfTests())
             results.append(await runRelayAntigravityLauncherSelfTests())
+            results.append(runRelayChildListenerVerifierSelfTests())
             exit(results.max() ?? 1)
         }
         if args == ["--guard-self-test"] { exit(runGuardSelfTests()) }
@@ -38,6 +39,7 @@ private struct PreviewInput: Decodable {
             results.append(runRelayTunDescriptorSelfTests())
             results.append(await runRelayClaudeLauncherSelfTests())
             results.append(await runRelayAntigravityLauncherSelfTests())
+            results.append(runRelayChildListenerVerifierSelfTests())
             exit(results.max() ?? 1)
         }
         do {
@@ -91,6 +93,13 @@ private struct PreviewInput: Decodable {
                 guard data.count <= 65536 else { throw AssistantError("输入过长。") }
                 let input = try JSONDecoder().decode(RelayCoreRecovery.Input.self, from: data)
                 print(try RelayReadOnly.encode(RelayCoreRecovery.perform(input)))
+                return
+            }
+            if args == ["--verify-child-tcp-listener"] {
+                let data = FileHandle.standardInput.readDataToEndOfFile()
+                guard data.count <= 16384 else { throw AssistantError("输入过长。") }
+                let input = try JSONDecoder().decode(RelayChildListenerInput.self, from: data)
+                print(try RelayReadOnly.encode(RelayChildListenerVerifier.perform(input)))
                 return
             }
             if args == ["--runtime-script-v2"] {
@@ -177,6 +186,7 @@ private struct PreviewInput: Decodable {
                     home: URL(fileURLWithPath: actual.home, isDirectory: true),
                     httpPort: input.httpPort,
                     socksPort: input.socksPort,
+                    replaceUnprotected: input.replaceUnprotected ?? false,
                     environment: env
                 )
                 print(try RelayReadOnly.encode(result))

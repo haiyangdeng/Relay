@@ -1,6 +1,7 @@
 // Intentionally separate from ../index.ts. Importing the upstream entry would
 // register core/system-proxy lifecycle side effects before our preview gate.
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { isIP } from 'net'
 import { basename, dirname, join } from 'path'
 import { access, readFile, realpath } from 'fs/promises'
 import { pathToFileURL } from 'url'
@@ -11,6 +12,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  Notification,
   powerMonitor,
   session,
   safeStorage,
@@ -94,6 +96,7 @@ import {
   claudeDesktopLaunchNative,
   desktopAppsStatusNative,
   antigravityLaunchNative,
+  verifyChildTcpListenerNative,
   inspectEdgeNative,
   openEdgeToolNative,
   guardReadinessNative,
@@ -183,6 +186,11 @@ import { MacAppUpdatePlatform } from './updates/app/macos'
 import { appUpdateNetwork, appUpdateHandoff } from './updates/app/runtime'
 import { registerAppUpdateIPC } from './updates/app/handlers'
 import { createSubscriptionService } from './subscriptions/service'
+import {
+  createClaudeProtectionMonitor,
+  hasCommittedClaudeCodeBackup
+} from './ai-clients/claude-monitor'
+import { createClaudeExitIpService } from './ai-clients/exit-ip'
 import { downloadSubscription } from './subscriptions/transfer'
 import { createProviderService } from './providers/service'
 import { SubscriptionSourceStore } from './subscriptions/source-store'
@@ -1421,7 +1429,11 @@ app
             tunSession.invalidatePending()
             notifyTun()
           },
-          { execution }
+          {
+            execution,
+            verifyChildListener: (parentPid, port) =>
+              verifyChildTcpListenerNative(nativePath(), { parentPid, port })
+          }
         )
         // Either successful terminal operation retires this native host.
         // A denied close must retain it for an explicit recovery attempt.
@@ -2196,17 +2208,20 @@ app
       captureAwakeRecovery: () => captureLocalRecovery('resume'),
       notify: notifyClash
     })
+    let claudeMonitor: ReturnType<typeof createClaudeProtectionMonitor> | undefined
     let lastUnlockFlushAt = 0
     const onSuspend = (): void => {
       invalidateSubStoreNetwork()
       isolatedProbes?.invalidate()
       trafficHistory?.invalidate()
+      claudeMonitor?.suspend()
       void coreLifecycle.suspend()
     }
     const onResume = (): void => {
       invalidateTunHelperCache()
       void coreLifecycle.resume()
       webdavBackupScheduler.resume()
+      claudeMonitor?.resume()
       if (tunSession.state().owned) {
         setTimeout(() => {
           if (tunSession.state().owned) void tunSession.inspect().catch(() => {})
@@ -2217,6 +2232,7 @@ app
       const nowMs = Date.now()
       if (nowMs - lastUnlockFlushAt < 10000) return
       lastUnlockFlushAt = nowMs
+      void claudeMonitor?.checkNow()
       if (coreLifecycle.state().phase === 'awake' && localProxy.state().owned) {
         void localProxy.closeAllConnections().catch(() => {})
         if (!systemProxy.isBusy()) void systemProxy.inspect().catch(() => {})
@@ -5314,6 +5330,9 @@ app
       'relayDedicatedInspect',
       'relayClaudeDesktopStatus',
       'relayClaudeDesktopLaunch',
+      'relayClaudeDesktopRelaunch',
+      'relayClaudeProtectionState',
+      'relayClaudeExitIpCheck',
       'relayDesktopAppsStatus',
       'relayAntigravityLaunch',
       'relayIsolatedProbeTargets',
@@ -7084,44 +7103,88 @@ app
       return aiClients.inspect(request)
     })
     const liveDedicatedForClaude = async (): Promise<
-      { httpPort: number; socksPort?: number } | undefined
+      { httpPort: number; socksPort?: number; route?: string } | undefined
     > => {
       try {
         const binding = await aiClients.ownedBrowserBinding()
         return {
           httpPort: binding.httpPort,
-          ...(binding.socksPort !== undefined ? { socksPort: binding.socksPort } : {})
+          ...(binding.socksPort !== undefined ? { socksPort: binding.socksPort } : {}),
+          route: binding.route
         }
       } catch {
         // Also support active TUN sessions that host the same fixed-node dedicated listeners.
+        // Require process-level ownership by THIS active RelayTunClient's mihomo child (never plain TCP connect).
         const tun = tunSession.state()
-        if (!tun.owned || tun.phase !== 'active') return undefined
+        if (!tun.owned || tun.pending || tun.phase !== 'active' || tun.traffic !== 'forwarding')
+          return undefined
         try {
           const saved = tunSession.desktopAppListeners(tun.sessionId).dedicated
           if (!saved?.httpPort) return undefined
-          await verifyProxyTarget({ host: '127.0.0.1', port: saved.httpPort })
+          const httpOwned = await tunSession.verifyDesktopAppListener(tun.sessionId, saved.httpPort)
+          if (!httpOwned) return undefined
           const socksUp = saved.socksPort
-            ? await verifyProxyTarget({ host: '127.0.0.1', port: saved.socksPort })
-                .then(() => true)
-                .catch(() => false)
+            ? await tunSession.verifyDesktopAppListener(tun.sessionId, saved.socksPort)
             : false
           const current = tunSession.state()
           if (
             !current.owned ||
             current.pending ||
             current.phase !== 'active' ||
+            current.traffic !== 'forwarding' ||
             current.sessionId !== tun.sessionId
           )
             return undefined
           return {
             httpPort: saved.httpPort,
-            ...(socksUp && saved.socksPort ? { socksPort: saved.socksPort } : {})
+            ...(socksUp && saved.socksPort ? { socksPort: saved.socksPort } : {}),
+            ...(saved.route ? { route: saved.route } : {})
           }
         } catch {
           return undefined
         }
       }
     }
+    const claudeExitIp = createClaudeExitIpService({
+      stateRoot: stateContext().stateRoot,
+      liveDedicated: liveDedicatedForClaude
+    })
+    claudeMonitor = createClaudeProtectionMonitor({
+      isPaused: () => {
+        if (automaticUninstallRequested || quitAfterRestore || shellQuitting) return true
+        const desk = desktop.state()
+        return desk.host === 'running' || desk.pending
+      },
+      liveDedicated: liveDedicatedForClaude,
+      plannedDedicated: () =>
+        localProxyPlanStore
+          .read(() => {})
+          .then((record) => record.document.dedicated)
+          .catch(() => undefined),
+      inspectClaude: (ports) => claudeDesktopStatusNative(nativePath(), stateContext(), ports),
+      hasManagedClaudeCodeConfig: () => hasCommittedClaudeCodeBackup(stateContext().stateRoot),
+      publish: (state) => {
+        if (window && !window.isDestroyed()) {
+          window.webContents.send('relayClaudeProtectionAlert', state)
+        }
+      },
+      notify: (state) => {
+        try {
+          if (typeof Notification === 'function' && Notification.isSupported()) {
+            const alert = new Notification({
+              title: state.summary,
+              body: state.detail
+            })
+            alert.on('click', () => {
+              shellHost.showWindow()
+            })
+            alert.show()
+          }
+        } catch {
+          // Never interrupt background monitoring if OS notifications are unavailable.
+        }
+      }
+    })
     ipcMain.handle('relayClaudeDesktopStatus', async (event, input: unknown) => {
       trusted(event)
       if (input !== undefined) throw new Error('Claude 防直连状态查询不接受参数。')
@@ -7147,24 +7210,84 @@ app
         throw new Error(
           'Relay 固定节点专用监听未运行；请先在“本地代理”开启 AI 专用监听并启动核心（普通或 TUN 模式均可），再安全启动 Claude（断网不直连）。'
         )
-      return claudeDesktopLaunchNative(nativePath(), stateContext(), live)
+      const result = await claudeDesktopLaunchNative(nativePath(), stateContext(), live)
+      void claudeMonitor?.checkNow()
+      return result
+    })
+    ipcMain.handle('relayClaudeDesktopRelaunch', async (event, input: unknown) => {
+      trusted(event)
+      if (input !== undefined) throw new Error('Claude 安全重启不接受外部参数。')
+      if (automaticUninstallRequested || quitAfterRestore || shellQuitting)
+        throw new Error('Relay 正在退出，未重启 Claude。')
+      const live = await liveDedicatedForClaude()
+      if (!live)
+        throw new Error(
+          'Relay 固定节点专用监听未运行；请先在“本地代理”开启 AI 专用监听并启动核心，再安全重启 Claude。'
+        )
+      const result = await claudeDesktopLaunchNative(nativePath(), stateContext(), {
+        ...live,
+        replaceUnprotected: true
+      })
+      void claudeMonitor?.checkNow()
+      return result
+    })
+    ipcMain.handle('relayClaudeProtectionState', async (event, input: unknown) => {
+      trusted(event)
+      if (input !== undefined) throw new Error('Claude 保护监控状态不接受参数。')
+      return (await claudeMonitor?.checkNow()) ?? claudeMonitor?.state() ?? null
+    })
+    ipcMain.handle('relayClaudeExitIpCheck', async (event, input: unknown) => {
+      trusted(event)
+      if (automaticUninstallRequested || quitAfterRestore || shellQuitting)
+        throw new Error('Relay 正在退出，未核验出口 IP。')
+      if (input !== undefined) {
+        if (
+          !input ||
+          typeof input !== 'object' ||
+          Array.isArray(input) ||
+          Object.keys(input).some(
+            (key) => key !== 'acceptBaselineIp' && key !== 'acceptBaselineRoute'
+          )
+        ) {
+          throw new Error('出口 IP 核验参数无效。')
+        }
+        const acceptBaselineIp = (input as { acceptBaselineIp?: unknown }).acceptBaselineIp
+        const acceptBaselineRoute = (input as { acceptBaselineRoute?: unknown }).acceptBaselineRoute
+        if (acceptBaselineIp !== undefined || acceptBaselineRoute !== undefined) {
+          if (typeof acceptBaselineIp !== 'string' || !isIP(acceptBaselineIp.trim())) {
+            throw new Error('出口 IP 基线确认参数无效。')
+          }
+          if (
+            typeof acceptBaselineRoute !== 'string' ||
+            !acceptBaselineRoute.trim() ||
+            acceptBaselineRoute.length > 256
+          ) {
+            throw new Error('确认出口基线必须指定有效的固定节点名称。')
+          }
+          return claudeExitIp.check({
+            acceptBaselineIp: acceptBaselineIp.trim(),
+            acceptBaselineRoute: acceptBaselineRoute.trim()
+          })
+        }
+      }
+      return claudeExitIp.check()
     })
     const liveProxyPortForAntigravity = async (): Promise<number | undefined> => {
       if (localProxy.state().owned) return aiClients.antigravityPort()
       const tun = tunSession.state()
-      if (!tun.owned || tun.phase !== 'active') return undefined
+      if (!tun.owned || tun.pending || tun.phase !== 'active' || tun.traffic !== 'forwarding')
+        return undefined
       try {
         const { mixedPort, httpPort, dedicated } = tunSession.desktopAppListeners(tun.sessionId)
         for (const port of [mixedPort, httpPort, dedicated?.httpPort]) {
           if (!port) continue
-          const live = await verifyProxyTarget({ host: '127.0.0.1', port })
-            .then(() => true)
-            .catch(() => false)
+          const live = await tunSession.verifyDesktopAppListener(tun.sessionId, port)
           if (live) {
             const current = tunSession.state()
             return current.owned &&
               !current.pending &&
               current.phase === 'active' &&
+              current.traffic === 'forwarding' &&
               current.sessionId === tun.sessionId
               ? port
               : undefined
@@ -8645,6 +8768,8 @@ app
       subStoreWindow = undefined
       trayWorkflows?.dispose()
       trayWorkflows = undefined
+      claudeMonitor?.dispose()
+      claudeMonitor = undefined
       shellWorkflow.dispose()
       geometryHost.dispose()
       floatingGeometryHost.dispose()
@@ -8855,7 +8980,10 @@ app
         app.quit()
       }
     })
-    app.on('quit', () => automaticUninstall.stop())
+    app.on('quit', () => {
+      claudeMonitor?.dispose()
+      automaticUninstall.stop()
+    })
     // Register before loading: the renderer may send ready before loadFile resolves.
     void startupWindow
       .loadFile(page, {
@@ -8864,7 +8992,10 @@ app
       .catch(rendererStartup.loadFailed)
     await rendererStartup.firstContent
     await shellInitialization
-    if (!automaticUninstallRequested) void terminalCLI?.start()
+    if (!automaticUninstallRequested) {
+      claudeMonitor?.start()
+      void terminalCLI?.start()
+    }
   })
   .catch((error: unknown) => {
     console.error(

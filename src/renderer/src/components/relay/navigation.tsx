@@ -75,12 +75,12 @@ function TrafficSparkline({ points }: { points: TrafficPoint[] }): React.JSX.Ele
     >
       <defs>
         <linearGradient id={`${gradientId}-upload`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#43df88" stopOpacity="0.42" />
-          <stop offset="100%" stopColor="#43df88" stopOpacity="0.02" />
+          <stop offset="0%" stopColor="var(--relay-nav-upload)" stopOpacity="0.52" />
+          <stop offset="100%" stopColor="var(--relay-nav-upload)" stopOpacity="0.02" />
         </linearGradient>
         <linearGradient id={`${gradientId}-download`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#27d7f5" stopOpacity="0.4" />
-          <stop offset="100%" stopColor="#27d7f5" stopOpacity="0.02" />
+          <stop offset="0%" stopColor="var(--relay-nav-download)" stopOpacity="0.48" />
+          <stop offset="100%" stopColor="var(--relay-nav-download)" stopOpacity="0.02" />
         </linearGradient>
       </defs>
       <path
@@ -299,14 +299,10 @@ function NavigationItem({
               <span className="min-w-0 truncate">
                 {label}
                 {id === 'tun' && (closingTun || startingTun) && (
-                  <span className="ml-1 text-xs font-normal opacity-75">
-                    {closingTun ? '· 正在关闭' : '· 正在开启'}
-                  </span>
+                  <span className="relay-nav-state">{closingTun ? '关闭中' : '开启中'}</span>
                 )}
                 {id === 'sysproxy' && (switchingSystem || systemUnobserved) && (
-                  <span className="ml-1 text-xs font-normal opacity-75">
-                    {switchingSystem ? '· 切换中' : '· 状态未获取'}
-                  </span>
+                  <span className="relay-nav-state">{switchingSystem ? '切换中' : '未获取'}</span>
                 )}
               </span>
               {!toggle && (

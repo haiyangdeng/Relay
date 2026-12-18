@@ -23,6 +23,7 @@ struct RelayClaudeAppCardStatus: Encodable, Equatable {
     let runningProxyServer: String?
     let expectedProxyServer: String?
     let matchesExpectedProxy: Bool
+    let socketAudit: RelayClaudeSocketAudit
     let warnings: [String]
 }
 
@@ -386,6 +387,7 @@ enum RelayAntigravityLauncher {
             runningProxyServer: claudeStatus.runningProxyServer,
             expectedProxyServer: claudeStatus.expectedProxyServer,
             matchesExpectedProxy: claudeStatus.matchesExpectedProxy,
+            socketAudit: claudeStatus.socketAudit,
             warnings: claudeStatus.warnings
         )
         let antigravityCard = inspect(

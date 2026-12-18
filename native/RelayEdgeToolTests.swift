@@ -29,6 +29,15 @@ func runRelayEdgeToolSelfTests() async -> Int32 {
         forced = Set(values.keys)
         report = try RelayEdgeTools.inspect(environment)
         check(report.status == "configured" && !report.canOpenProfile, "matching managed settings never reinstall")
+        check(report.warnings.contains(where: { $0.contains("QuicAllowed=false") }), "advises QUIC/DNS hardening when legacy 4-key profile is active")
+        values["QuicAllowed"] = false; values["BuiltInDnsClientEnabled"] = false
+        forced.insert("QuicAllowed"); forced.insert("BuiltInDnsClientEnabled")
+        let hardened = try RelayEdgeTools.inspect(environment)
+        check(hardened.status == "configured" && !hardened.warnings.contains(where: { $0.contains("QuicAllowed") }), "clean when QuicAllowed and BuiltInDnsClientEnabled are forced false")
+        values["QuicAllowed"] = true
+        check(try RelayEdgeTools.inspect(environment).warnings.contains(where: { $0.contains("QuicAllowed 被强制启用") }), "warns if QuicAllowed is forced true")
+        values.removeValue(forKey: "QuicAllowed"); values.removeValue(forKey: "BuiltInDnsClientEnabled")
+        forced.remove("QuicAllowed"); forced.remove("BuiltInDnsClientEnabled")
         forced.remove("ProxySettings")
         check(try RelayEdgeTools.inspect(environment).status == "blocked", "partial managed policy blocks replacement")
         forced = Set(values.keys); values["ProxySettings"] = ["ProxyMode": "direct", "PRIVATE": "secret"]

@@ -1,4 +1,8 @@
-import type { ClaudeDesktopState } from './ai-clients'
+import {
+  validateClaudeSocketAudit,
+  type ClaudeDesktopState,
+  type ClaudeSocketAudit
+} from './ai-clients'
 
 export type DesktopAppRunState = ClaudeDesktopState
 
@@ -10,6 +14,7 @@ export interface DesktopClaudeAppInfo {
   runningProxyServer: string | null
   expectedProxyServer: string | null
   matchesExpectedProxy: boolean
+  socketAudit?: ClaudeSocketAudit
   warnings: string[]
 }
 
@@ -101,6 +106,9 @@ export function validateDesktopAppsStatus(raw: unknown): RelayDesktopAppsStatus 
       runningProxyServer: optionalString(claude.runningProxyServer, 'Claude 运行代理'),
       expectedProxyServer: optionalString(claude.expectedProxyServer, 'Claude 预期代理'),
       matchesExpectedProxy: claude.matchesExpectedProxy,
+      ...(claude.socketAudit !== undefined
+        ? { socketAudit: validateClaudeSocketAudit(claude.socketAudit) }
+        : {}),
       warnings: stringList(claude.warnings, 'Claude 状态提示')
     },
     antigravity: {

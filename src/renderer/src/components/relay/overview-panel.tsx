@@ -2,23 +2,19 @@ import { Link } from 'react-router-dom'
 import type { IconType } from 'react-icons'
 import {
   IoFlash,
-  IoLayers,
-  IoShieldCheckmark,
   IoCheckmark,
   IoCodeSlashOutline,
   IoTerminalOutline,
-  IoLaptopOutline,
-  IoGitNetworkOutline,
   IoPulseOutline,
-  IoServer,
   IoSettings,
   IoChevronForwardOutline
 } from 'react-icons/io5'
-import relayMascot from '@renderer/assets/relay-mascot-transparent.png'
+import relayMascot from '@renderer/assets/relay-orbit.webp'
 import { relayWorkspaceLink } from '@renderer/utils/relay-workspace'
 import useSWR from 'swr'
 import type { RelayStatus } from '../../../../shared/relay/protocol'
 import { corePresentationKey, readCorePresentation, RelayCoreStatus } from './core-presentation'
+import { BackupIcon, LaptopIcon, LayersIcon, ProxyIcon, ShieldIcon } from './overview-icons'
 
 const shortcuts = [
   ['clients', 'Claude 与 Codex', '专用代理与客户端配置', IoCodeSlashOutline, 'blue', 'tile'],
@@ -27,14 +23,14 @@ const shortcuts = [
     'desktop-login',
     '桌面登录',
     'Claude、Antigravity 启动与 Edge 登录',
-    IoLaptopOutline,
+    LaptopIcon,
     'cyan',
     'symbol'
   ],
   ['guard', '连接保护', '查看保护能力与当前状态', IoCheckmark, 'green', 'tile'],
-  ['core', '本地代理', '启动设置与固定节点', IoGitNetworkOutline, 'cyan', 'symbol'],
+  ['core', '本地代理', '启动设置与固定节点', ProxyIcon, 'cyan', 'symbol'],
   ['diagnostics', '配置检测', '核对配置、归属与端口', IoPulseOutline, 'blue', 'tile'],
-  ['backup', '备份与恢复', '本地备份与远程存储', IoServer, 'amber', 'symbol'],
+  ['backup', '备份与恢复', '本地备份与远程存储', BackupIcon, 'amber', 'symbol'],
   ['settings', '设置', '界面、窗口、维护与更新', IoSettings, 'violet', 'symbol']
 ] as const
 
@@ -48,8 +44,12 @@ function OverviewIcon({
   appearance?: 'tile' | 'symbol'
 }): React.JSX.Element {
   return (
-    <span className={`relay-overview-icon relay-tone-${tone}`} data-appearance={appearance}>
-      <Icon aria-hidden="true" />
+    <span
+      className={`relay-overview-icon relay-tone-${tone}`}
+      data-appearance={appearance}
+      aria-hidden="true"
+    >
+      <Icon />
     </span>
   )
 }
@@ -74,7 +74,7 @@ export function RelayOverviewPanel({
           </div>
         </div>
         <div className="relay-hero-art">
-          <img src={relayMascot} alt="Relay 松鼠" width="256" height="256" />
+          <img src={relayMascot} alt="Relay 松鼠" width="1536" height="1024" draggable={false} />
         </div>
       </section>
       <div className="relay-status-grid">
@@ -89,7 +89,7 @@ export function RelayOverviewPanel({
           </div>
         </div>
         <div>
-          <OverviewIcon icon={IoLayers} tone="green" />
+          <OverviewIcon icon={LayersIcon} tone="green" />
           <div>
             <small>本地配置组件</small>
             <strong>{status ? (status.nativeReady ? '可用' : '不可用') : '待读取'}</strong>
@@ -97,7 +97,7 @@ export function RelayOverviewPanel({
           </div>
         </div>
         <div>
-          <OverviewIcon icon={IoShieldCheckmark} tone="violet" />
+          <OverviewIcon icon={ShieldIcon} tone="violet" />
           <div>
             <small>系统防直连</small>
             <strong>本版未提供</strong>

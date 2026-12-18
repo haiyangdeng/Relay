@@ -862,6 +862,12 @@ describe('Mihomo-owned TUN session orchestration', () => {
       mixedPort: 17888,
       dedicated: { httpPort: 17891, socksPort: 17890 }
     })
+    // Fails closed when host provides no process-ownership listener verifier
+    expect(await f.service.verifyDesktopAppListener(sessionId, 17891)).toBe(false)
+    f.host.verifyListenerPort = vi.fn(async (port: number) => port === 17891)
+    expect(await f.service.verifyDesktopAppListener(sessionId, 17891)).toBe(true)
+    expect(await f.service.verifyDesktopAppListener(sessionId, 17890)).toBe(false)
+    expect(await f.service.verifyDesktopAppListener('other-session', 17891)).toBe(false)
     expect(() => f.service.desktopAppListeners('other-session')).toThrow('监听尚未确认')
     expect(() => f.service.systemProxyListener('other-session')).toThrow('监听尚未确认')
     f.setObserved(f.report('unknown'))
