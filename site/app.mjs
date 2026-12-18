@@ -1,41 +1,99 @@
+function setupPreview(preview) {
+  const original = preview.querySelector('.screenshot-link')
+  const image = original.querySelector('img')
+  const themes = preview.querySelector('.preview-themes')
+  const choices = preview.querySelectorAll('[data-screen]')
+  const caption = preview.querySelector('[aria-live]')
+  let current = preview.querySelector('[aria-current="true"]')
+  let theme = themes.querySelector('[aria-pressed="true"]')
+
+  function render() {
+    const suffix = theme.dataset.theme === 'dark' ? '-dark' : ''
+    const src = (name) => `./assets/screenshots/${name}${suffix}.png?v=42`
+    const title = current?.querySelector('strong').textContent ?? '概览'
+    for (const choice of choices) {
+      choice.setAttribute('aria-current', String(choice === current))
+      choice.href = src(choice.dataset.screen)
+    }
+    for (const button of themes.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(button === theme))
+    }
+    original.href = src(current?.dataset.screen ?? 'overview')
+    image.src = original.href
+    image.alt = `Relay V1.2.0 ${theme.textContent.trim()}工作区 · ${title}`
+    if (caption) caption.textContent = `${title} · ${theme.textContent.trim()}`
+  }
+
+  for (const choice of choices) {
+    choice.addEventListener('click', (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      current = choice
+      render()
+    })
+  }
+  for (const button of themes.querySelectorAll('button')) {
+    button.addEventListener('click', () => {
+      theme = button
+      render()
+    })
+  }
+  themes.hidden = false
+}
+
+document.querySelectorAll('[data-preview]').forEach(setupPreview)
+
 const workflows = {
   code: {
     client: 'Claude Code',
     detail: '客户端代理配置',
     icon: '#i-terminal',
-    title: '终端照常使用，配置集中管理。',
+    title: '先预览，再应用配置。',
     description:
-      '检查 Relay 当前专用 HTTP 代理后，再应用 Claude Code 代理配置。修改前保存备份，保留无关配置与已有绕过项，支持恢复。',
+      '在「Claude Code 配置」中核对端口、节点和内网例外。向下找到「读取实际配置并准备」，确认后点击「备份并配置」。',
     points: [
-      '使用 Relay 当前拥有的专用代理端口',
-      '已有终端会话需重启后读取新配置',
-      '不会承诺拦截绕过代理的任意进程'
+      '检查专用 HTTP 端口及 NO_PROXY、ALL_PROXY 冲突',
+      '修改前自动备份，可从备份恢复',
+      '重新打开 Claude Code 会话，读取新配置'
+    ]
+  },
+  desktop: {
+    client: 'Claude 桌面端',
+    detail: '安全启动',
+    icon: '#i-shield',
+    title: '从 Relay 启动，核对连接。',
+    description:
+      '在「Claude 与 Codex」安全启动或重启 Claude，查看桌面端及其子进程的连接。需要登录时，在「桌面登录」检查 Edge 设置。',
+    points: [
+      '检查 IPv4 和 IPv6 上的 TCP、UDP 连接',
+      '后台监控默认每 8 秒检查一次，桌面登录期间暂停',
+      '可手动记录固定节点的出口 IP，再次核验是否变化'
     ]
   },
   browser: {
     client: '专用浏览器',
-    detail: '独立配置目录',
+    detail: '独立 Chrome 配置',
     icon: '#i-globe',
-    title: '专门的入口，对应当前的代理。',
+    title: '为 Claude Code 登录单独打开 Chrome。',
     description:
-      '使用独立 Chrome 配置目录，通过 RelayBrowser 入口核对 Relay 当前专用代理。桌面登录可临时切换 HTTP/HTTPS 默认入口，并保存恢复记录。',
+      'RelayBrowser 使用独立的 Chrome 配置目录。打开前会核对专用代理端口，登录过程和日常浏览分开。',
     points: [
-      '代理归属与当前运行状态必须匹配',
-      '不回退到其他代理软件或日常浏览器',
-      '完成桌面登录后可恢复默认浏览器'
+      '使用当前 Relay 实例管理的专用代理',
+      '代理校验失败时停止打开登录页',
+      'Claude 桌面端的 Edge 登录在「桌面登录」中管理'
     ]
   },
   codex: {
     client: 'Codex',
-    detail: '专用代理配置',
+    detail: '手动配置代理',
     icon: '#i-code',
-    title: '为开发工具保留专用连接。',
+    title: '复制专用地址，手动配置 Codex。',
     description:
-      '在 AI 工作区集中管理 Codex 的代理设置，将需要经过代理的请求交给选定的专用出口。使用前核对客户端配置和实际连接状态。',
+      '在「Claude 与 Codex」检查监听状态并复制专用代理地址。根据启动方式配置 Codex，再到「连接」核对实际流量。',
     points: [
-      '专用出口与普通系统代理分别管理',
-      '规则和绕过项仍影响实际连接路径',
-      '不宣称拦截所有 Codex 进程的直连'
+      '可复制专用 HTTP 或 SOCKS5 地址',
+      'Relay 只检查 Codex 配置文件是否存在，不会改写它',
+      '客户端的代理支持和绕过规则会影响实际连接路径'
     ]
   }
 }

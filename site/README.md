@@ -17,7 +17,9 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory site
 
 ## 截图与图标
 
-`assets/app-icon.png` 使用本次打包的实际 Relay 图标。`assets/screenshots/overview.png` 与 `configuration.png` 为 Relay V1.0.0 在 macOS 上的真实截图，当前版本的界面已有调整。仓库 README 使用 `docs/assets/screenshots/` 中的同一组截图。替换时同时更新两处，保持字节一致，并核对截图内不含私人订阅、地址或凭据。素材来源说明保留在 `docs/ASSETS.md`。
+`assets/app-icon.png` 使用实际 Relay 图标。首页与截图区展示 Relay V1.2.0 构建 42 的六组浅色和深色截图。原图来自隔离的 macOS 虚拟机，拍摄环境与 SHA-256 见 [截图记录](../docs/assets/screenshots/README.md)。
+
+更新截图时，同步替换本目录和仓库文档目录中的 PNG，保持字节一致。浅色图使用页面名，深色图追加 -dark。检查截图中没有私人订阅、地址或凭据，再更新截图记录、首页和脚本中的版本与缓存参数，并核对仓库首页的预览。素材来源见 [ASSETS](../docs/ASSETS.md)。
 
 ## 下载清单
 

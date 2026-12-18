@@ -7,9 +7,12 @@
 
 Relay 基于 Clash Party 与 Mihomo，将配置、订阅、代理组、分流规则、连接和日志集中在一个 macOS 应用中，并提供 Claude / Codex 专用代理、Claude 桌面端防直连安全启动与 Claude Code 配置工作流。
 
-![Relay V1.0.0 概览真实截图](docs/assets/screenshots/overview.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/overview-dark.png" />
+  <img src="docs/assets/screenshots/overview.png" alt="Relay V1.2.0 工作区概览" />
+</picture>
 
-以上及下方为 V1.0.0 的实际界面，使用空白配置演示。
+截图来自 V1.2.0（构建 42），使用示例配置。[浏览六组浅色和深色界面](https://haiyangdeng.github.io/Relay/#screenshots) · [查看截图记录](docs/assets/screenshots/README.md)
 
 ## 下载
 
@@ -32,7 +35,10 @@ Relay 基于 Clash Party 与 Mihomo，将配置、订阅、代理组、分流规
 - **日常操作**：在设置首页启用登录自启动、菜单栏快捷操作、关闭窗口后后台运行及点击 Dock 图标恢复主窗口、状态与流量统计、备份与恢复。
 - **自动卸载**：将已安装的 `Relay.app` 拖入废纸篓后，由独立组件恢复 Relay 管理的配置并清理其进程、组件、登录项、专属数据、缓存与凭据，无需另跑卸载脚本。
 
-![Relay V1.0.0 Claude Code 配置真实截图](docs/assets/screenshots/configuration.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/configuration-dark.png" />
+  <img src="docs/assets/screenshots/configuration.png" alt="Relay V1.2.0 Claude Code 配置预览" />
+</picture>
 
 ## 使用范围
 

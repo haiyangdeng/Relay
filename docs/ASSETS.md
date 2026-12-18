@@ -15,7 +15,7 @@ Affected application assets:
 - `resources/relay-tray.svg` and `resources/relay-tray-*.png` — squirrel menu-bar variants and state dots.
 - `scripts/relay/build-tray-icons.swift` — retained squirrel path geometry used to generate the menu-bar assets.
 
-`site/` presents the actual Relay app icon and real application screenshots supplied for V1.0.0 publication. Screenshot and icon inclusion does not create a new license for the existing squirrel artwork. The old hand-drawn interface illustration is no longer used. Screenshots document the captured application UI; they are not evidence that every network or uninstall scenario has passed live validation.
+`site/` presents the actual Relay app icon and [light and dark application screenshots](assets/screenshots/README.md) captured from the published V1.2.0 build 42. Screenshot and icon inclusion does not create a new license for the existing squirrel artwork. The old hand-drawn interface illustration is no longer used. Screenshots document the captured application UI; they are not evidence that every network or uninstall scenario has passed live validation.
 
 ## Dual-theme overview
 

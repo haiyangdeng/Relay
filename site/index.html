@@ -6,26 +6,36 @@
     <meta name="theme-color" content="#0b1221" />
     <meta
       name="description"
-      content="Relay V1.2.0（构建 42）支持 Apple Silicon 和 Intel Mac。管理 Mihomo 代理、订阅与分流，提供 Claude 全进程树防直连审计、后台保护监控、手动出口 IP 基线核验及 Antigravity 快捷启动。"
+      content="在 macOS 上用 Relay 管理 Mihomo 代理、订阅和分流。预览 V1.2.0 浅色与深色工作区，了解 Claude 与 Codex 专用代理、Claude 连接监控、桌面登录和配置备份。"
     />
     <title>Relay V1.2.0 — macOS 代理与 AI 客户端工作区</title>
     <link rel="canonical" href="https://haiyangdeng.github.io/Relay/" />
     <meta property="og:title" content="Relay V1.2.0 — 连接，自有方向" />
     <meta
       property="og:description"
-      content="一个清晰的 macOS 代理工作区：管理配置、节点、连接，以及 AI 客户端的专用代理。"
+      content="浏览 Relay V1.2.0 的浅色与深色界面，了解节点分流、AI 客户端专用代理和桌面登录。"
     />
     <meta
       property="og:image"
-      content="https://haiyangdeng.github.io/Relay/assets/screenshots/overview.png"
+      content="https://haiyangdeng.github.io/Relay/assets/screenshots/overview.png?v=42"
     />
+    <meta property="og:image:alt" content="Relay V1.2.0 浅色工作区概览" />
     <link rel="icon" href="./assets/app-icon.png" type="image/png" />
-    <link rel="stylesheet" href="./styles.css" />
-    <script type="module" src="./app.mjs"></script>
+    <link rel="stylesheet" href="./styles.css?v=42" />
+    <script type="module" src="./app.mjs?v=42"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">跳转到内容</a>
     <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="i-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path
+          d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"
+        />
+      </symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24">
+        <path d="M20.8 14.2A9 9 0 0 1 9.8 3.2a9 9 0 1 0 11 11Z" />
+      </symbol>
       <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6" /></symbol>
       <symbol id="i-network" viewBox="0 0 24 24">
         <rect x="8" y="3" width="8" height="6" rx="1.5" />
@@ -67,8 +77,8 @@
           ><img src="./assets/app-icon.png" width="32" height="32" alt="" /><span>Relay</span></a
         >
         <nav aria-label="主导航">
-          <a href="#features">功能</a><a href="#screenshots">软件截图</a
-          ><a href="#downloads">下载</a><a href="#questions">常见问题</a><a href="#support">支持</a>
+          <a href="#features">功能</a><a href="#screenshots">界面</a><a href="#downloads">下载</a
+          ><a href="#questions">常见问题</a><a href="#support">支持</a>
         </nav>
         <a class="header-cta" href="#downloads">V1.2.0 <span class="small-dot"></span></a>
       </div>
@@ -79,7 +89,8 @@
           <p class="eyebrow"><span class="pulse-dot"></span> YOUR NETWORK, IN VIEW</p>
           <h1 id="hero-title">连接，<br />自有<span>方向。</span></h1>
           <p class="hero-description">
-            把代理、分流和 AI 工作流，<br class="desktop-break" />放进一个清晰的 macOS 网络工作台。
+            在 Mac 上管理订阅、节点和分流，<br class="desktop-break" />为 Claude 与 Codex
+            选择专用出口。
           </p>
           <div class="hero-actions">
             <a class="button primary" href="#downloads"
@@ -90,25 +101,35 @@
           </div>
           <p class="hero-footnote"><span>macOS 13+</span><span>Apple Silicon &amp; Intel</span></p>
         </div>
-        <figure class="product-visual">
+        <figure class="product-visual" data-preview>
           <div class="visual-halo"></div>
           <a
-            class="screenshot-link hero-screenshot"
-            href="./assets/screenshots/overview.png"
+            class="screenshot-link"
+            href="./assets/screenshots/overview.png?v=42"
             target="_blank"
             rel="noopener"
-            aria-label="查看 Relay 概览真实截图原图"
+            title="在新标签页查看原图"
           >
             <img
-              src="./assets/screenshots/overview.png"
-              alt="Relay V1.0.0 macOS 应用的概览界面真实截图"
-              width="2358"
-              height="1934"
+              src="./assets/screenshots/overview.png?v=42"
+              alt="Relay V1.2.0 浅色工作区概览"
+              width="2240"
+              height="1560"
               fetchpriority="high"
             />
           </a>
-          <figcaption class="visual-caption">
-            <span></span>Relay V1.0.0 · 真实软件界面 <a href="#screenshots">查看界面 ↗</a>
+          <figcaption class="preview-caption">
+            <div class="preview-themes" role="group" aria-label="概览配色" hidden>
+              <button type="button" data-theme="light" aria-pressed="true">
+                <svg class="icon" aria-hidden="true"><use href="#i-sun" /></svg>浅色
+              </button>
+              <button type="button" data-theme="dark" aria-pressed="false">
+                <svg class="icon" aria-hidden="true"><use href="#i-moon" /></svg>深色
+              </button>
+            </div>
+            <a href="#screenshots"
+              >浏览更多界面 <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg
+            ></a>
           </figcaption>
         </figure>
       </section>
@@ -117,7 +138,9 @@
         <div>
           <span class="release-pill">V1.2.0</span>
           <p>
-            准备好下一段连接。<span id="release-strip-note">Apple Silicon 与 Intel · 构建 42</span>
+            全新浅色与深色工作区<span id="release-strip-note"
+              >Apple Silicon 与 Intel · 构建 42</span
+            >
           </p>
         </div>
         <a href="#downloads">查看下载 <span>↗</span></a>
@@ -130,17 +153,17 @@
       >
         <div class="section-heading">
           <p class="eyebrow">EVERYDAY, SIMPLIFIED</p>
-          <h2 id="features-title">常用的能力，<br />放在顺手的位置。</h2>
+          <h2 id="features-title">从节点选择到连接检查。</h2>
           <p>
-            从导入配置到选择节点，每个模块各就其位。<br />打开主窗口管理细节，也能从菜单栏快速操作。
+            概览集中显示内核运行状态和客户端入口。<br />在侧栏切换代理模式、查看实时流量，也可以从菜单栏快速操作。
           </p>
         </div>
         <div class="feature-grid">
           <article class="feature">
             <div class="feature-number">01 / CONNECT</div>
             <svg class="feature-icon icon" aria-hidden="true"><use href="#i-network" /></svg>
-            <h3>管理你的连接</h3>
-            <p>导入本地配置或订阅，查看代理组、节点延迟与分流规则。选中配置即可运行。</p>
+            <h3>管理配置与分流</h3>
+            <p>导入 YAML 或订阅，在代理组里比较节点延迟。根据需要切换规则、全局或直连模式。</p>
             <div class="feature-tags">
               <span>Mihomo 内核</span><span>节点测速</span><span>规则管理</span>
             </div>
@@ -148,8 +171,8 @@
           <article class="feature">
             <div class="feature-number">02 / OBSERVE</div>
             <svg class="feature-icon icon" aria-hidden="true"><use href="#i-sliders" /></svg>
-            <h3>知道流量去向</h3>
-            <p>在连接、日志与网络信息中查看当前状态。侧栏保留常用开关、数量和流量读数。</p>
+            <h3>查看连接去向</h3>
+            <p>打开连接列表查看请求命中的规则和节点。遇到异常时，结合网络信息和内核日志排查。</p>
             <div class="feature-tags">
               <span>连接信息</span><span>DNS 设置</span><span>运行日志</span>
             </div>
@@ -157,13 +180,10 @@
           <article class="feature">
             <div class="feature-number">03 / WORK</div>
             <svg class="feature-icon icon" aria-hidden="true"><use href="#i-code" /></svg>
-            <h3>照顾 AI 工作流</h3>
-            <p>
-              为 Claude 和 Codex 配置专用代理。在「桌面登录」中启动 Claude 或
-              Antigravity，核对代理状态。
-            </p>
+            <h3>指定客户端出口</h3>
+            <p>在本地代理中绑定专用节点，手动核验出口 IP。还可以检查 Claude 及其子进程的连接。</p>
             <div class="feature-tags">
-              <span>专用节点</span><span>配置备份</span><span>独立浏览器</span>
+              <span>固定节点</span><span>出口核验</span><span>后台监控</span>
             </div>
           </article>
         </div>
@@ -176,37 +196,111 @@
       >
         <div class="screenshot-heading">
           <div>
-            <p class="eyebrow">INSIDE RELAY</p>
-            <h2 id="screenshots-title">真实界面，<br />看得见的操作。</h2>
+            <p class="eyebrow">INSIDE RELAY &nbsp; / &nbsp; V1.2.0</p>
+            <h2 id="screenshots-title">一个工作区，两种配色。</h2>
           </div>
-          <p>
-            概览和 Claude Code 配置截图来自 Relay V1.0.0。<br />截图使用空白配置，当前版本界面已有调整。
-          </p>
+          <p>构建 42 · macOS 实际界面<br />使用示例配置，点击截图可查看原图。</p>
         </div>
-        <figure class="detail-screenshot">
-          <a
-            class="screenshot-link"
-            href="./assets/screenshots/configuration.png"
-            target="_blank"
-            rel="noopener"
-            aria-label="查看 Claude Code 配置真实截图原图"
-            ><img
-              src="./assets/screenshots/configuration.png"
-              alt="Relay V1.0.0 Claude Code 配置界面真实截图"
-              width="2358"
-              height="1934"
-              loading="lazy"
-          /></a>
-          <figcaption><span>Claude Code 配置</span><span>点击截图查看原图 ↗</span></figcaption>
-        </figure>
+        <div class="screen-gallery" data-preview>
+          <div class="screen-list" role="group" aria-label="选择软件界面">
+            <a
+              class="screen-choice"
+              href="./assets/screenshots/overview-dark.png?v=42"
+              data-screen="overview"
+              aria-current="true"
+            >
+              <svg class="icon" aria-hidden="true"><use href="#i-sliders" /></svg>
+              <strong>概览</strong><span>查看内核状态、代理端口和常用入口。</span></a
+            >
+            <a
+              class="screen-choice"
+              href="./assets/screenshots/clients-dark.png?v=42"
+              data-screen="clients"
+              aria-current="false"
+            >
+              <svg class="icon" aria-hidden="true"><use href="#i-network" /></svg>
+              <strong>Claude 与 Codex</strong
+              ><span>检查 Claude 连接，核验专用节点的出口 IP。</span></a
+            >
+            <a
+              class="screen-choice"
+              href="./assets/screenshots/configuration-dark.png?v=42"
+              data-screen="configuration"
+              aria-current="false"
+            >
+              <svg class="icon" aria-hidden="true"><use href="#i-terminal" /></svg>
+              <strong>Claude Code 配置</strong
+              ><span>预览代理参数和内网直连例外，再决定是否应用。</span></a
+            >
+            <a
+              class="screen-choice"
+              href="./assets/screenshots/desktop-login-dark.png?v=42"
+              data-screen="desktop-login"
+              aria-current="false"
+            >
+              <svg class="icon" aria-hidden="true"><use href="#i-globe" /></svg>
+              <strong>桌面登录</strong
+              ><span>启动 Claude 或 Antigravity，检查 Edge 登录环境。</span></a
+            >
+            <a
+              class="screen-choice"
+              href="./assets/screenshots/backup-dark.png?v=42"
+              data-screen="backup"
+              aria-current="false"
+            >
+              <svg class="icon" aria-hidden="true"><use href="#i-shield" /></svg>
+              <strong>备份与恢复</strong><span>导出本地备份，迁移旧配置，或从备份恢复。</span></a
+            >
+            <a
+              class="screen-choice"
+              href="./assets/screenshots/shell-dark.png?v=42"
+              data-screen="shell"
+              aria-current="false"
+            >
+              <svg class="icon" aria-hidden="true"><use href="#i-sun" /></svg>
+              <strong>窗口与托盘</strong
+              ><span>选择浅色、深色或跟随系统，设置 Dock 和菜单栏。</span></a
+            >
+          </div>
+          <figure class="detail-screenshot">
+            <a
+              class="screenshot-link"
+              href="./assets/screenshots/overview-dark.png?v=42"
+              target="_blank"
+              rel="noopener"
+              title="在新标签页查看原图"
+            >
+              <img
+                src="./assets/screenshots/overview-dark.png?v=42"
+                alt="Relay V1.2.0 深色工作区概览"
+                width="2240"
+                height="1560"
+                loading="lazy"
+              />
+            </a>
+            <figcaption class="preview-caption">
+              <div class="preview-themes" role="group" aria-label="界面预览配色" hidden>
+                <button type="button" data-theme="light" aria-pressed="false">
+                  <svg class="icon" aria-hidden="true"><use href="#i-sun" /></svg>浅色
+                </button>
+                <button type="button" data-theme="dark" aria-pressed="true">
+                  <svg class="icon" aria-hidden="true"><use href="#i-moon" /></svg>深色
+                </button>
+              </div>
+              <span aria-live="polite" aria-atomic="true">概览 · 深色</span>
+            </figcaption>
+          </figure>
+        </div>
       </section>
 
       <section id="workspace" class="workspace section-space" aria-labelledby="workspace-title">
         <div class="container workspace-inner">
           <div class="workspace-intro">
             <p class="eyebrow">BUILT AROUND YOUR WORKFLOW</p>
-            <h2 id="workspace-title">让 AI 的连接，<br /><span>有明确的出口。</span></h2>
-            <p>配置专用代理，绑定指定节点。<br />从终端到浏览器，连接设置有迹可循。</p>
+            <h2 id="workspace-title">为 AI 客户端<br /><span>选择专用出口。</span></h2>
+            <p>
+              先在「本地代理」启用 AI 专用代理并选择节点。<br />再按客户端配置入口，核对实际连接。
+            </p>
           </div>
           <div class="workflow-tabs" role="tablist" aria-label="查看客户端工作流">
             <button
@@ -217,6 +311,15 @@
               data-workflow="code"
             >
               Claude Code</button
+            ><button
+              id="tab-desktop"
+              role="tab"
+              aria-selected="false"
+              aria-controls="workflow-panel"
+              tabindex="-1"
+              data-workflow="desktop"
+            >
+              Claude 桌面端</button
             ><button
               id="tab-browser"
               role="tab"
@@ -266,25 +369,23 @@
               </div>
             </div>
             <div class="workflow-details">
-              <h3 id="workflow-title">终端照常使用，配置集中管理。</h3>
+              <h3 id="workflow-title">先预览，再应用配置。</h3>
               <p id="workflow-description">
-                检查 Relay 当前专用 HTTP 代理后，再应用 Claude Code
-                代理配置。修改前保存备份，保留无关配置与已有绕过项，支持恢复。
+                在「Claude Code
+                配置」中核对端口、节点和内网例外。向下找到「读取实际配置并准备」，确认后点击「备份并配置」。
               </p>
               <ul id="workflow-points">
-                <li>使用 Relay 当前拥有的专用代理端口</li>
-                <li>已有终端会话需重启后读取新配置</li>
-                <li>不会承诺拦截绕过代理的任意进程</li>
+                <li>检查专用 HTTP 端口及 NO_PROXY、ALL_PROXY 冲突</li>
+                <li>修改前自动备份，可从备份恢复</li>
+                <li>重新打开 Claude Code 会话，读取新配置</li>
               </ul>
             </div>
           </div>
           <p class="scope-note">
             <svg class="icon" aria-hidden="true"><use href="#i-shield" /></svg
             ><span
-              ><strong>保护范围说清楚：</strong>通过 Relay「安全启动 Claude
-              桌面端」或「桌面登录」启动的 Claude 桌面端及锁定专用端口的 Claude Code
-              在代理断网时保持断网不直连；本版本不依赖付费 Apple
-              系统扩展，不提供系统级任意进程防火墙，裸开应用、绕过代理或命中绕过规则时不在保护范围内。</span
+              ><strong>保护范围</strong> · Claude 桌面端需通过 Relay 安全启动，Claude Code
+              需使用专用代理。后台监控发现异常会提醒你。直接打开应用、忽略代理设置或命中直连例外的流量可能绕过代理。此版本未启用系统级过滤扩展。</span
             >
           </p>
         </div>
@@ -390,15 +491,16 @@
           <summary><span>V1.2.0 版本内容</span><span aria-hidden="true">＋</span></summary>
           <ul id="release-notes-list">
             <li>
-              全面重构浅色/深色双主题工作区界面，优化概览仪表盘、导航、订阅、代理组与系统代理交互细节。
+              新版概览集中显示内核状态和客户端入口。工作区支持浅色、深色和跟随系统，侧栏可直接切换代理模式。
             </li>
             <li>
-              新增 Claude 全进程树 IPv4/IPv6 TCP/UDP 实时连接审计、8
-              秒本地后台保护监控与一键安全重启，单连接读取失败或配置丢失时严格失败关闭告警。
+              Claude
+              桌面端支持安全启动与重启。后台监控定期检查进程及子进程的连接，发现异常时提醒。可手动核对固定节点的出口
+              IP。
             </li>
             <li>
-              新增手动固定节点出口 IP 基线核验、Edge QUIC/DNS 加固提示、NO_PROXY/ALL_PROXY
-              冲突治理，以及兼容 setuid-root 受管内核的 TUN 监听归属校验。
+              Claude Code 增加代理环境变量冲突检查和历史备份核对。桌面登录支持检查 Edge 策略、启动
+              Claude 和 Antigravity。
             </li>
             <li>
               Apple Silicon 已在 macOS 15.7.7 虚拟机与宿主机验证升级与防直连监控；Intel 安装包通过
@@ -433,6 +535,22 @@
         </div>
         <div class="faq-list">
           <details>
+            <summary>如何切换深色、浅色或跟随系统？<span aria-hidden="true">＋</span></summary>
+            <p>
+              打开「设置」中的「窗口与托盘」，在「主题」里选择配色，点击「保存并应用窗口设置」。选择「跟随系统」后，界面会随
+              macOS 外观切换。
+            </p>
+          </details>
+          <details>
+            <summary>
+              桌面登录里的两个启动入口有什么区别？<span aria-hidden="true">＋</span>
+            </summary>
+            <p>
+              Claude 使用 AI 专用代理，Antigravity 使用当前的本地 HTTP
+              代理。启动前可以查看应用状态、核对相应的代理端口。
+            </p>
+          </details>
+          <details>
             <summary>Relay 和 Clash Party 是什么关系？<span aria-hidden="true">＋</span></summary>
             <p>
               Relay 是基于 Clash Party 的派生项目，使用 Mihomo 内核，并增加了面向 AI
@@ -454,15 +572,15 @@
               打开 Relay，就能保护所有 Claude 连接吗？<span aria-hidden="true">＋</span>
             </summary>
             <p>
-              不能这样理解。需要先配置客户端使用 Relay
-              的专用代理，并确认流量实际进入代理。本版本不是系统级进程防火墙，无法保证拦截忽略代理设置的应用或所有直连流量。
+              仅打开 Relay 还不够。请从 Relay 安全启动 Claude 桌面端，或为 Claude Code
+              应用专用代理配置，再核对连接。后台监控能提示异常，无法拦截所有进程的直连。
             </p>
           </details>
           <details>
             <summary>专用浏览器会改掉我的日常浏览器吗？<span aria-hidden="true">＋</span></summary>
             <p>
-              专用浏览器使用独立配置目录及 Relay 当前专用代理。桌面登录流程可能临时调整 HTTP/HTTPS
-              默认打开入口，并记录恢复信息；完成后可恢复原来的默认浏览器。它不等于操作系统级流量隔离。
+              Claude Code 登录使用独立的 Chrome 配置目录。Claude 桌面端登录可临时将 HTTP 和 HTTPS
+              链接交给 Edge 打开，完成或取消后可恢复原来的默认浏览器。
             </p>
           </details>
           <details>
