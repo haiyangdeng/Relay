@@ -16,7 +16,8 @@ export function createSystemProxyService(adapters: {
   native(
     action: 'inspect' | 'prepare' | 'apply' | 'prepareRestore' | 'restore' | 'retireDetached',
     settings?: NativeSystemProxySettings,
-    revision?: string
+    revision?: string,
+    allowConflictTakeover?: boolean
   ): Promise<SystemProxyReport>
   pac(settings: SystemProxySettings): Promise<OwnedPacServer>
   confirm(plan: SystemProxyPreparation, reason: 'user' | 'quit'): Promise<boolean>
@@ -28,6 +29,7 @@ export function createSystemProxyService(adapters: {
     public: SystemProxyPreparation
     native?: NativeSystemProxySettings
     pac?: OwnedPacServer
+    allowConflictTakeover?: boolean
     generation: number
     at: number
   }
@@ -153,7 +155,21 @@ export function createSystemProxyService(adapters: {
     raw?: unknown
   ): Promise<SystemProxyPreparation> => {
     if (busy || closing) throw new Error('请先结束系统代理操作。')
-    const settings = action === 'apply' ? systemProxySettings(raw) : undefined
+    let allowConflictTakeover = false
+    let settingsInput = raw
+    if (
+      action === 'apply' &&
+      raw &&
+      typeof raw === 'object' &&
+      !Array.isArray(raw) &&
+      'allowConflictTakeover' in raw
+    ) {
+      const { allowConflictTakeover: flag, ...rest } = raw as Record<string, unknown>
+      if (typeof flag !== 'boolean') throw new Error('系统代理冲突接管参数无效。')
+      allowConflictTakeover = flag
+      settingsInput = rest
+    }
+    const settings = action === 'apply' ? systemProxySettings(settingsInput) : undefined
     if (action === 'restore' && raw !== undefined) throw new Error('恢复准备不接受参数。')
     clear()
     busy = true
@@ -168,10 +184,13 @@ export function createSystemProxyService(adapters: {
         native = { ...fields, ...(pac ? { pacURL: pac.url } : {}) }
       }
       let current = accept(
-        await adapters.native(action === 'apply' ? 'prepare' : 'prepareRestore', native)
+        allowConflictTakeover
+          ? await adapters.native('prepare', native, undefined, true)
+          : await adapters.native(action === 'apply' ? 'prepare' : 'prepareRestore', native)
       )
       if (
         action === 'apply' &&
+        !allowConflictTakeover &&
         !current.canApply &&
         current.recordID &&
         ['pending', 'conflict'].includes(current.status)
@@ -195,6 +214,7 @@ export function createSystemProxyService(adapters: {
       if (
         applied &&
         settings &&
+        !allowConflictTakeover &&
         current.canApply &&
         ['active', 'applied'].includes(current.status) &&
         current.recordID === applied.recordID &&
@@ -202,7 +222,14 @@ export function createSystemProxyService(adapters: {
         isDeepStrictEqual(settings, applied.settings)
       )
         output.alreadyApplied = true
-      proof = { public: structuredClone(output), native, pac, generation: epoch, at: now() }
+      proof = {
+        public: structuredClone(output),
+        native,
+        pac,
+        ...(allowConflictTakeover ? { allowConflictTakeover: true } : {}),
+        generation: epoch,
+        at: now()
+      }
       pac = undefined
       return output
     } finally {
@@ -235,6 +262,7 @@ export function createSystemProxyService(adapters: {
       const retiring =
         reason === 'user' &&
         action === 'apply' &&
+        !current.allowConflictTakeover &&
         !current.public.report.canApply &&
         detached(current.public.report)
       if (
@@ -249,10 +277,12 @@ export function createSystemProxyService(adapters: {
         throw new Error('确认期间凭据失效。')
       if (current.public.settings) await adapters.verifyTarget(current.public.settings)
       let fresh = accept(
-        await adapters.native(
-          retiring ? 'inspect' : action === 'apply' ? 'prepare' : 'prepareRestore',
-          retiring ? undefined : current.native
-        )
+        current.allowConflictTakeover
+          ? await adapters.native('prepare', current.native, undefined, true)
+          : await adapters.native(
+              retiring ? 'inspect' : action === 'apply' ? 'prepare' : 'prepareRestore',
+              retiring ? undefined : current.native
+            )
       )
       if (
         fresh.revision !== current.public.report.revision ||
@@ -290,7 +320,12 @@ export function createSystemProxyService(adapters: {
       needsRestore = true
       applied = undefined
       if (current.pac) retained.add(current.pac)
-      const output = accept(await adapters.native(action, current.native, fresh.revision), true)
+      const output = accept(
+        current.allowConflictTakeover
+          ? await adapters.native(action, current.native, fresh.revision, true)
+          : await adapters.native(action, current.native, fresh.revision),
+        true
+      )
       if (current.generation !== generation) {
         markUnknown()
         return {

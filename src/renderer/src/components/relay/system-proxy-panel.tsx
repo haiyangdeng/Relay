@@ -19,6 +19,7 @@ import {
   submitSystemProxy,
   canPrepareSystemProxy,
   canSwitchSystemProxy,
+  canTakeOverConflictingSystemProxy,
   systemProxyListenerPort,
   systemProxyPortFromCore,
   selectedSystemProxyServices,
@@ -131,7 +132,7 @@ export function RelaySystemProxyPanel({
     }
   }, [])
   const run = async (
-    action: 'inspect' | 'enable' | 'apply' | 'restore',
+    action: 'inspect' | 'enable' | 'apply' | 'takeover' | 'restore',
     discardDraft = false
   ): Promise<void> => {
     if (operation.current || busy) return
@@ -374,6 +375,14 @@ export function RelaySystemProxyPanel({
     !!draftRecord &&
     canPrepareSystemProxy(report) &&
     !!report &&
+    selectedSystemProxyServices(report, readSystemProxyServices() ?? defaultSettings?.serviceIDs)
+      .length > 0
+  const showConflictTakeover =
+    !readFailed && !!report && !canApply && canTakeOverConflictingSystemProxy(report)
+  const canTakeOver =
+    showConflictTakeover &&
+    !locked &&
+    !!draftRecord &&
     selectedSystemProxyServices(report, readSystemProxyServices() ?? defaultSettings?.serviceIDs)
       .length > 0
   return (
@@ -676,7 +685,23 @@ export function RelaySystemProxyPanel({
         >
           恢复原代理
         </Button>
+        {showConflictTakeover && (
+          <Button
+            size="sm"
+            color="warning"
+            variant="flat"
+            isDisabled={!canTakeOver}
+            onPress={() => void run('takeover')}
+          >
+            忽略冲突并重新接管
+          </Button>
+        )}
       </div>
+      {showConflictTakeover && (
+        <p className="relay-network-notice" role="status">
+          检测到系统代理已被外部修改，无法直接恢复旧记录；点击“忽略冲突并重新接管”会保留旧恢复记录，并以当前系统状态作为新基线重新应用。
+        </p>
+      )}
       {notice && (
         <p className="relay-network-notice" role="status">
           {notice}

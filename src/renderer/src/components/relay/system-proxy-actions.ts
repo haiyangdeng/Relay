@@ -35,6 +35,16 @@ function canReapplyDetachedSystemProxy(report: SystemProxyReport): boolean {
   )
 }
 
+export function canTakeOverConflictingSystemProxy(report?: SystemProxyReport): boolean {
+  return (
+    !!report?.recordID &&
+    report.status === 'conflict' &&
+    !report.canRestore &&
+    report.canTakeOverConflict === true &&
+    !canReapplyDetachedSystemProxy(report)
+  )
+}
+
 export function canPrepareSystemProxy(report?: SystemProxyReport): boolean {
   if (!report) return false
   // inspect has no target settings and deliberately returns canApply=false.
@@ -107,15 +117,20 @@ export function systemProxyPortFromCore(
 }
 
 export async function submitSystemProxy(
-  intent: 'enable' | 'apply' | 'restore',
+  intent: 'enable' | 'apply' | 'takeover' | 'restore',
   settings: SystemProxySettings,
   invoke: Invoke,
   onPreparation: (plan: SystemProxyPreparation) => void
 ): Promise<SystemProxyResult> {
-  const action = intent === 'enable' ? 'apply' : intent
+  const action = intent === 'restore' ? 'restore' : 'apply'
+  const takeover = intent === 'takeover'
   const plan = (await invoke(
     action === 'apply' ? 'relaySystemProxyPrepare' : 'relaySystemProxyRestorePrepare',
-    action === 'apply' ? settings : undefined
+    action === 'apply'
+      ? takeover
+        ? { ...settings, allowConflictTakeover: true }
+        : settings
+      : undefined
   )) as SystemProxyPreparation
   onPreparation(plan)
   // Startup can finish its own confirmed apply while this explicit click is
@@ -133,7 +148,7 @@ export async function submitSystemProxy(
   if (
     plan.action !== action ||
     !(action === 'apply'
-      ? plan.report.canApply || canReapplyDetachedSystemProxy(plan.report)
+      ? plan.report.canApply || (!takeover && canReapplyDetachedSystemProxy(plan.report))
       : plan.report.canRestore)
   ) {
     await invoke('relaySystemProxyCancel', { evidenceId: plan.evidenceId })

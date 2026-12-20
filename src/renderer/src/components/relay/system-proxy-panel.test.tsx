@@ -455,4 +455,54 @@ describe('System proxy panel visibility lifecycle (injected hooks/IPC)', () => {
     expect(f.calls('relaySystemProxyInspect')).toBe(2)
     f.onlyReads()
   })
+  it('offers explicit conflict takeover when a non-detached settled conflict blocks switch and restore', async () => {
+    const f = fixture()
+    const conflictReport = {
+      status: 'conflict',
+      revision: 'c'.repeat(64),
+      location: 'Location-A',
+      recordID: '11111111-1111-4111-8111-111111111111',
+      canApply: false,
+      canRestore: false,
+      canRetireDetached: false,
+      canTakeOverConflict: true,
+      services: [{ id: 'wifi', name: 'Wi-Fi', enabled: true }],
+      warnings: []
+    }
+    const appliedReport = {
+      ...conflictReport,
+      status: 'applied',
+      recordID: '22222222-2222-4222-8222-222222222222',
+      canRestore: true,
+      canTakeOverConflict: false
+    }
+    f.state.report = conflictReport
+    const base = f.invoke.getMockImplementation()
+    if (!base) throw new Error('Missing read fixture')
+    f.invoke.mockImplementation(async (channel: string, input?: unknown) => {
+      if (channel === 'relaySystemProxyPrepare') {
+        expect(input).toMatchObject({ allowConflictTakeover: true })
+        return {
+          evidenceId: '33333333-3333-4333-8333-333333333333',
+          action: 'apply',
+          report: { ...conflictReport, canApply: true }
+        }
+      }
+      if (channel === 'relaySystemProxyExecute') {
+        return { status: 'applied', report: appliedReport, warnings: [] }
+      }
+      return base(channel)
+    })
+    await f.flush()
+    expect(f.find('Relay 系统代理').isDisabled).toBe(true)
+    expect(f.find('应用设置').isDisabled).toBe(true)
+    expect(f.find('恢复原代理').isDisabled).toBe(true)
+    expect(f.find('忽略冲突并重新接管').isDisabled).toBe(false)
+    ;(f.find('忽略冲突并重新接管').onPress as () => void)()
+    await f.flush()
+    expect(f.calls('relaySystemProxyPrepare')).toBe(1)
+    expect(f.calls('relaySystemProxyExecute')).toBe(1)
+    expect(f.find('Relay 系统代理').isSelected).toBe(true)
+    expect(f.find('恢复原代理').isDisabled).toBe(false)
+  })
 })

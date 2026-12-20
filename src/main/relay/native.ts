@@ -156,7 +156,8 @@ export function systemProxyNative(
   context: RelayStateContext,
   action: 'inspect' | 'prepare' | 'apply' | 'prepareRestore' | 'restore' | 'retireDetached',
   settings?: NativeSystemProxySettings,
-  expectedRevision?: string
+  expectedRevision?: string,
+  allowConflictTakeover?: boolean
 ): Promise<SystemProxyReport> {
   return (
     action === 'apply' || action === 'restore' || action === 'retireDetached'
@@ -168,7 +169,8 @@ export function systemProxyNative(
         context,
         action,
         ...(settings ? { settings } : {}),
-        ...(expectedRevision ? { expectedRevision } : {})
+        ...(expectedRevision ? { expectedRevision } : {}),
+        ...(allowConflictTakeover ? { allowConflictTakeover: true } : {})
       })
     )
     .then(systemProxyReport)

@@ -1,26 +1,24 @@
-# Relay V1.2.0（构建 42）
+# Relay V1.2.0（构建 43）
 
-2026 年 12 月 18 日 · 构建 42 · 适用于 macOS 13 或更高版本
+2026 年 12 月 20 日 · 构建 43 · 适用于 macOS 13 或更高版本
 
 ## 这次更新了什么
 
-- **双主题界面全面焕新**：重构概览、导航侧栏、订阅管理、代理组、流量、运行状态与系统代理等整套界面视觉与排版，兼顾浅色与深色外观，并修复系统代理配置输入框宽度细节。
-- **Claude 防直连与全进程树审计（无需付费 Apple 系统扩展）**：
-  - 通过 Darwin `libproc` 对 Claude 桌面端及其全部子进程（Helper / CLI / MCP）执行 IPv4/IPv6 TCP/UDP 实时连接审计；遇到进程不可读、零进程异常或单连接信息读取异常时严格失败关闭，避免误报“安全”。
-  - 新增每 8 秒运行的纯本地后台保护监控（不发起任何主动外网请求），实时检测未受保护启动、外网直连、锁定端口偏离、专用监听中断以及 `~/.claude/settings.json` 被外部修改或删除，支持顶部告警条一键「安全重启」。
-  - 新增用户手动触发的「核验出口 IP」与本地基线比对（仅经由固定节点专用代理探测），确认新基线时严格绑定已审阅的出口地址与节点路由。
-  - 完善 Claude Code 配置防护：支持 `NODE_USE_ENV_PROXY=1`、带端口及空格/分号分隔的 `NO_PROXY` 检测、自动清理冲突 `ALL_PROXY`（纳入备份与自动卸载）、通知凭据脱敏，以及全量备份事务栈回溯（不受 16 条数量截断，也不被失败回滚或局部恢复遮蔽）。
-  - 升级 Edge 策略模板与检测提示，新增 `QuicAllowed=false` 与 `BuiltInDnsClientEnabled=false` 加固建议。
-- **TUN 受管监听内核归属核验**：新增基于 `PROC_PIDT_SHORTBSDINFO` 与内核 `net.inet.tcp.pcblist_n` 一致性快照的子进程监听校验，兼容 setuid-root 受管内核（`ruid=当前用户, euid=0`），防止将无关本地 TCP 监听误判为专用代理。
+- **修复系统代理因 macOS 精简关闭态键触发“配置冲突”死锁**：
+  - `RelaySystemProxy` 改用语义归一化比对（`equivalentConfiguration`），在 macOS 系统设置保存 `Wi-Fi` 等网络配置并自动删去 `ProxyAutoConfigEnable = 0`、`ProxyAutoDiscoveryEnable = 0`、未启用 PAC 的残留 `ProxyAutoConfigURLString`、未启用 FTP 时的默认 `FTPPassive = 1` 或空绕过列表时，Relay 保持「已接管」并可正常开关与恢复，不再误报 `conflict`。活跃代理参数、绕过列表与未知/凭据键仍维持严格比对。
+  - 手动代理模式生成目标配置时主动清理未启用协议的闲置历史键（如旧代理软件残留的 PAC URL），同时完整保留 `record.original` 以便「恢复原代理」精确回退。
+- **打破外部修改引发的冲突死锁，明确侧栏状态提示**：
+  - 当系统代理确实被外部修改且仍指向当前代理端口（非 detached 冲突）时，在「系统代理」设置页对已落定的 `applied` 事务提供显式「忽略冲突并重新接管」按钮（拒绝覆盖 `uncertain` 事务），保留旧恢复记录目录不变并以当前系统代理状态作为新基线重新接管。
+  - 侧栏「系统代理」卡片在遇到外部配置冲突时显示「冲突」标识与提示，避免界面仅显示为“关闭状态”造成误判。
 
 ## 下载与升级
 
 | Mac 芯片      | 安装包                                                                                                           | SHA-256                                                            |
 | ------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Apple Silicon | [下载 arm64](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.42/Relay-1.2.0-macOS-arm64.pkg) | `13cc2e24751e436fbe9d2e8021fbc130040395579d1654c9e418790b84869def` |
-| Intel         | [下载 x64](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.42/Relay-1.2.0-macOS-x64.pkg)     | `499fb062b44068e5b1891698db8a3da901205b7ba51f265ddb4d9c89e8f54746` |
+| Apple Silicon | [下载 arm64](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.43/Relay-1.2.0-macOS-arm64.pkg) | `fae9be06129e9c892c21e0cea71367c7a0c16fd1918aba57641a9223e046c02d` |
+| Intel         | [下载 x64](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.43/Relay-1.2.0-macOS-x64.pkg)     | `32ce289abe6b1f13562b8e40ff192544abfd109386c6b596cc2d2eb5581f37e1` |
 
-[对应源码](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.42/Relay-1.2.0.42-source.tar.gz) · [SHA256SUMS](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.42/SHA256SUMS) · [产品介绍](https://haiyangdeng.github.io/Relay/) · [历史版本](https://github.com/haiyangdeng/Relay/releases)
+[对应源码](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.43/Relay-1.2.0.43-source.tar.gz) · [SHA256SUMS](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.43/SHA256SUMS) · [产品介绍](https://haiyangdeng.github.io/Relay/) · [历史版本](https://github.com/haiyangdeng/Relay/releases)
 
 升级前请备份配置并从菜单退出 Relay，关闭窗口后程序仍可能在后台运行。选择与 Mac 芯片匹配的安装包，核对 SHA-256 后安装。请勿将旧应用拖入废纸篓，这会触发自动卸载和专属数据清理。
 
@@ -28,6 +26,6 @@
 
 ## 已验证的范围
 
-- **Apple Silicon（macOS 15.7.7 虚拟机 + 宿主机）**：在隔离虚拟机与宿主机完成覆盖升级、受管 TUN 监听身份校验（连续 10 次双端口通过）、全量历史备份及回滚/局部恢复场景对照验证（18 项）、单连接读取异常失败关闭判断、每 8 秒后台监控、固定节点专用监听（17890/17891）、Edge 策略匹配与出口 IP 基线核验。
-- **自动化回归与双架构校验**：TypeScript 类型/格式/规范检查、全量 Vitest 回归测试与公开源码检查通过；双架构 `.pkg` 独立解包核对 `app.asar` 与通用 `RelayNative` 字节一致、签名完整与 TUN 准入校验通过；`RelayNative` 在原生 `arm64` 与 Rosetta `x86_64` 下各通过 992 项原生自测。
-- **未覆盖范围**：Intel 安装包通过 Rosetta 完成离线组件与原生自测验证，尚未在原生 Intel Mac 上验证图形界面；本轮未在真实网络下重新执行完整 TUN 接管与断网实测（历史 TUN 实测记录见 [V1.1.0 发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.1.0)）；本版本未启用系统级 Guard 过滤扩展。
+- **Intel（`x86_64`，macOS 26.6.2 原生真机）**：已完成从构建 42 覆盖升级至构建 43、图形界面验收与本机系统代理只读核验；原生 `RelayNative --system-proxy-self-test`（143 项，含 macOS 精简关闭键、非 detached 冲突接管与 `uncertain` 拒接回归）、完整 `RelayNative --self-test` 与 `RelayNetworkObserver` 自测全部通过。
+- **自动化回归与双架构校验**：TypeScript 格式/规范/类型检查、544 项相关 Vitest 回归测试与公开源码检查通过；`arm64` 与 `x64` 两份 `.pkg` 基于同一源码快照同步构建并独立解包核对，`app.asar`、通用 `RelayNative`、系统代理 helper、TUN client、双架构核心及 `sourceSHA256` 逐字节一致且签名完整。
+- **未覆盖范围**：本轮构建与实机运行在 Intel Mac 上完成，Apple Silicon（`arm64`）真机安装、图形界面与真实 TUN 接管尚未在 `arm64` 实机复测（前序 Apple Silicon 验收见 [构建 42 发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.2.0-build.42)，历史 TUN 实测见 [V1.1.0 发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.1.0)）；本版本未启用系统级 Guard 过滤扩展。

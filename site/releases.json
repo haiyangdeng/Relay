@@ -1,8 +1,33 @@
 {
   "schemaVersion": 1,
   "repositoryUrl": "https://github.com/haiyangdeng/Relay",
-  "currentVersion": "1.2.0-build.42",
+  "currentVersion": "1.2.0-build.43",
   "releases": [
+    {
+      "version": "1.2.0-build.43",
+      "status": "pending",
+      "minimumOS": "macOS 13 或更高版本",
+      "notes": [
+        "修复 macOS 系统设置精简关闭态代理键导致系统代理误报“配置冲突”、开关显示关闭且无法开启的死锁，手动模式同步清理闲置历史 PAC 字段并保留完整原始恢复快照。",
+        "新增非 detached 冲突的显式「忽略冲突并重新接管」恢复入口（拒绝覆盖未确认事务），侧栏卡片发生外部冲突时显示「冲突」状态提示。",
+        "继承构建 42 的浅色/深色双主题工作区、Claude 全进程树防直连连接审计、8 秒本地保护监控、固定节点出口 IP 核验与受管 TUN 监听校验。",
+        "Intel 已在 macOS 26.6.2 原生真机完成覆盖升级、界面验收与原生系统代理自测；Apple Silicon 已完成同源编译、签名与逐字节一致性核对，真机界面与真实 TUN 接管待实测。"
+      ],
+      "assets": [
+        {
+          "arch": "arm64",
+          "label": "Apple Silicon",
+          "filename": "Relay-1.2.0-macOS-arm64.pkg",
+          "buildVersion": "43"
+        },
+        {
+          "arch": "x64",
+          "label": "Intel",
+          "filename": "Relay-1.2.0-macOS-x64.pkg",
+          "buildVersion": "43"
+        }
+      ]
+    },
     {
       "version": "1.2.0-build.42",
       "status": "published",

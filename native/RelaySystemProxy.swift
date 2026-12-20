@@ -22,6 +22,20 @@ enum RelaySystemProxy {
         let action: String
         let settings: Settings?
         let expectedRevision: String?
+        let allowConflictTakeover: Bool?
+        init(
+            context: RelayStateContext,
+            action: String,
+            settings: Settings? = nil,
+            expectedRevision: String? = nil,
+            allowConflictTakeover: Bool? = nil
+        ) {
+            self.context = context
+            self.action = action
+            self.settings = settings
+            self.expectedRevision = expectedRevision
+            self.allowConflictTakeover = allowConflictTakeover
+        }
     }
     struct ServiceInfo: Encodable {
         let id: String
@@ -41,6 +55,7 @@ enum RelaySystemProxy {
         let canApply: Bool
         let canRestore: Bool
         let canRetireDetached: Bool
+        let canTakeOverConflict: Bool
         let recordID: String?
         let quitProxyPorts: [Int]?
         let currentProxyPorts: [Int]?
@@ -118,10 +133,20 @@ enum RelaySystemProxy {
             value["ExceptionsList"] = settings.bypass
             value["ExcludeSimpleHostnames"] = settings.excludeSimple ? 1 : 0
             if settings.mode == "manual" {
+                value.removeValue(forKey: "ProxyAutoConfigURLString")
+                if !settings.socks {
+                    value.removeValue(forKey: "SOCKSProxy")
+                    value.removeValue(forKey: "SOCKSPort")
+                }
                 for prefix in ["HTTP", "HTTPS"] + (settings.socks ? ["SOCKS"] : []) {
                     value[prefix + "Enable"] = 1; value[prefix + "Proxy"] = settings.host; value[prefix + "Port"] = settings.port
                 }
-            } else { value["ProxyAutoConfigEnable"] = 1; value["ProxyAutoConfigURLString"] = settings.pacURL }
+            } else {
+                for key in ["HTTPProxy", "HTTPPort", "HTTPSProxy", "HTTPSPort", "SOCKSProxy", "SOCKSPort"] {
+                    value.removeValue(forKey: key)
+                }
+                value["ProxyAutoConfigEnable"] = 1; value["ProxyAutoConfigURLString"] = settings.pacURL
+            }
             return Service(id: service.id, name: service.name, enabled: service.enabled, configuration: try packed(value))
         })
     }
@@ -172,6 +197,50 @@ enum RelaySystemProxy {
         }
         return NetworkConfiguration.digest(try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]))
     }
+    private static func isExplicitDisabledFlag(_ raw: Any?) -> Bool {
+        guard let raw else { return true }
+        guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return false }
+        return number == 0
+    }
+    /// Normalizes macOS SystemConfiguration proxy keys whose absence is
+    /// semantically identical to an explicit 0 flag (and inactive endpoint keys
+    /// belonging to disabled protocols). Unknown/private keys and active proxy
+    /// settings remain exact.
+    private static func semanticConfiguration(_ raw: [String: Any]) -> [String: Any] {
+        var normalized = raw
+        let protocolGroups: [(enable: String, inactiveKeys: [String])] = [
+            ("HTTPEnable", ["HTTPProxy", "HTTPPort"]),
+            ("HTTPSEnable", ["HTTPSProxy", "HTTPSPort"]),
+            ("SOCKSEnable", ["SOCKSProxy", "SOCKSPort"]),
+            ("ProxyAutoConfigEnable", ["ProxyAutoConfigURLString"]),
+            ("ProxyAutoDiscoveryEnable", []),
+            ("ExcludeSimpleHostnames", [])
+        ]
+        for group in protocolGroups where isExplicitDisabledFlag(normalized[group.enable]) {
+            normalized.removeValue(forKey: group.enable)
+            for key in group.inactiveKeys { normalized.removeValue(forKey: key) }
+        }
+        if isExplicitDisabledFlag(normalized["FTPEnable"]) {
+            normalized.removeValue(forKey: "FTPEnable")
+            normalized.removeValue(forKey: "FTPProxy")
+            normalized.removeValue(forKey: "FTPPort")
+            if let passive = normalized["FTPPassive"] as? NSNumber,
+               CFGetTypeID(passive) != CFBooleanGetTypeID(),
+               passive == 1 {
+                normalized.removeValue(forKey: "FTPPassive")
+            }
+        }
+        if let exceptions = normalized["ExceptionsList"] as? [Any], exceptions.isEmpty {
+            normalized.removeValue(forKey: "ExceptionsList")
+        }
+        return normalized
+    }
+    private static func equivalentConfiguration(_ left: Service, _ right: Service) throws -> Bool {
+        guard (left.configuration == nil) == (right.configuration == nil) else { return false }
+        guard left.configuration != nil else { return true }
+        return try NSDictionary(dictionary: semanticConfiguration(dictionary(left.configuration)))
+            .isEqual(to: semanticConfiguration(dictionary(right.configuration)))
+    }
     // Restoration owns only the services changed by this transaction chain.
     // Network service names, enablement and unrelated services can change while
     // Relay runs; replaying the complete original snapshot would overwrite them.
@@ -180,17 +249,13 @@ enum RelaySystemProxy {
         let changed = try changedServiceIDs(record.original, record.target)
             .union(changedServiceIDs(record.original, record.before))
         guard changed.isSubset(of: Set(current.services.map(\.id))) else { return nil }
-        func equalConfiguration(_ left: Service, _ right: Service) throws -> Bool {
-            try (left.configuration == nil) == (right.configuration == nil) &&
-                NSDictionary(dictionary: dictionary(left.configuration)).isEqual(to: dictionary(right.configuration))
-        }
         var services: [Service] = []
         for service in current.services {
             guard changed.contains(service.id) else { services.append(service); continue }
             guard let original = record.original.services.first(where: { $0.id == service.id }),
                   let before = record.before.services.first(where: { $0.id == service.id }),
                   let target = record.target.services.first(where: { $0.id == service.id }),
-                  try equalConfiguration(service, original) || equalConfiguration(service, before) || equalConfiguration(service, target) else { return nil }
+                  try equivalentConfiguration(service, original) || equivalentConfiguration(service, before) || equivalentConfiguration(service, target) else { return nil }
             services.append(Service(id: service.id, name: service.name, enabled: service.enabled, configuration: original.configuration))
         }
         return Snapshot(location: current.location, services: services)
@@ -279,10 +344,15 @@ enum RelaySystemProxy {
     ) throws -> [Int]? {
         guard stored.phase == "applied" else { return nil }
         let record = stored.record
-        guard try noProxyChanges(record) ||
-            (!same(current, record.target) && (same(current, record.original) || !canRestore)) else { return nil }
         let changed = try changedServiceIDs(record.original, record.target)
             .union(changedServiceIDs(record.before, record.target))
+        let returnedToOriginal = try current.location == record.original.location && changed.allSatisfy { id in
+            guard let live = current.services.first(where: { $0.id == id }),
+                  let original = record.original.services.first(where: { $0.id == id }) else { return false }
+            return try equivalentConfiguration(live, original)
+        }
+        guard try noProxyChanges(record) ||
+            (!managedServicesActive(current, stored) && (returnedToOriginal || !canRestore)) else { return nil }
         var targetPorts: Set<Int> = []
         for service in record.target.services where changed.contains(service.id) {
             targetPorts.formUnion(try manualPorts(dictionary(service.configuration)))
@@ -309,12 +379,15 @@ enum RelaySystemProxy {
         for id in changed {
             guard let live = current.services.first(where: { $0.id == id }),
                   let expected = record.target.services.first(where: { $0.id == id }),
-                  (live.configuration == nil) == (expected.configuration == nil),
-                  try NSDictionary(dictionary: dictionary(live.configuration)).isEqual(to: dictionary(expected.configuration)) else {
+                  try equivalentConfiguration(live, expected) else {
                 return false
             }
         }
         return true
+    }
+    private static func canTakeOverConflict(_ current: Snapshot, _ stored: Stored) throws -> Bool {
+        guard stored.phase == "applied" else { return false }
+        return try !managedServicesActive(current, stored) && !restorable(current, stored)
     }
     private static func report(
         _ current: Snapshot,
@@ -364,12 +437,14 @@ enum RelaySystemProxy {
                 currentPorts = ports.sorted(); currentLoopbackPorts = localPorts.sorted(); currentPacHashes = hashes.sorted()
             } catch { currentPorts = nil; currentPacHashes = nil }
         }
+        let canTakeOver = status == "conflict" ? (try stored.map { try canTakeOverConflict(current, $0) } ?? false) : false
         return Report(status: status, revision: try combined(current, stored), location: current.location,
             services: try current.services.map { service in
                 let value = try dictionary(service.configuration)
                 func enabled(_ key: String) -> Bool { (value[key] as? NSNumber)?.intValue == 1 }
                 return ServiceInfo(id: service.id, name: service.name, enabled: service.enabled, http: enabled("HTTPEnable"), https: enabled("HTTPSEnable"), socks: enabled("SOCKSEnable"), pac: enabled("ProxyAutoConfigEnable"), discovery: enabled("ProxyAutoDiscoveryEnable"))
             }, canApply: apply, canRestore: canRestore, canRetireDetached: detachedPorts != nil,
+            canTakeOverConflict: canTakeOver,
             recordID: stored?.record.id, quitProxyPorts: status == "conflict" ? detachedPorts : nil, currentProxyPorts: currentPorts, currentLoopbackProxyPorts: currentLoopbackPorts, currentPacURLHashes: currentPacHashes,
             warnings: warnings + ["只改写所选服务的代理协议，不改写DNS／TUN或调用核心启停。系统应用配置期间新连接可能短暂失败；偏好已写入不等于实际流量与禁止直连已验证。"])
     }
@@ -381,6 +456,7 @@ enum RelaySystemProxy {
             guard paths.home.path == (try RelayBrowserContract.realHome()).path else { throw AssistantError("实际系统代理只能由当前用户固定目录管理。") }
         }
         if !["prepare", "apply"].contains(input.action), input.settings != nil { throw AssistantError("本操作不接受代理参数。") }
+        if !["prepare", "apply"].contains(input.action), input.allowConflictTakeover == true { throw AssistantError("本操作不接受冲突接管参数。") }
         if !writing, input.expectedRevision != nil { throw AssistantError("只读操作不接受提交凭据。") }
         func inspect() throws -> (Snapshot, Stored?) {
             _ = try RelayCoreRecovery.directory(root, home: paths.home)
@@ -391,7 +467,10 @@ enum RelaySystemProxy {
             if input.action == "prepare" {
                 guard let settings = input.settings else { throw AssistantError("需要系统代理参数。") }
                 _ = try desired(current, settings)
-                let ready = try stored == nil || managedServicesActive(current, stored!)
+                let takeover = input.allowConflictTakeover == true
+                let ready = try stored == nil
+                    || managedServicesActive(current, stored!)
+                    || (takeover && canTakeOverConflict(current, stored!))
                 return try report(current, stored, apply: ready)
             }
             return try report(current, stored, readProxyConfigurations: input.action == "inspect" ? environment.readProxyConfigurations : nil)
@@ -450,8 +529,9 @@ enum RelaySystemProxy {
                 return try report(environment.read(), load(root), "uncertain", warnings: failureWarnings + ["恢复结果未确认，保留原始证据；不重试、不清空系统代理或停止核心。"])
             }
             guard let settings = input.settings else { throw AssistantError("需要系统代理参数。") }
-            guard try stored == nil || managedServicesActive(before, stored!) else { throw AssistantError("请先处理尚未恢复或已被其他程序修改的系统代理事务。") }
-            let target = try desired(before, settings), record = Record(version: 1, id: UUID().uuidString.lowercased(), parent: stored?.record.id, original: stored?.record.original ?? before, before: before, target: target)
+            let takeover = try input.allowConflictTakeover == true && stored != nil && canTakeOverConflict(before, stored!)
+            guard try stored == nil || managedServicesActive(before, stored!) || takeover else { throw AssistantError("请先处理尚未恢复或已被其他程序修改的系统代理事务。") }
+            let target = try desired(before, settings), record = Record(version: 1, id: UUID().uuidString.lowercased(), parent: takeover ? nil : stored?.record.id, original: takeover ? before : (stored?.record.original ?? before), before: before, target: target)
             try activate(record); try phase(record.id, "committing")
             var failureWarnings: [String] = []
             do {

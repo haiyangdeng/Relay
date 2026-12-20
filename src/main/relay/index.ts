@@ -2301,8 +2301,17 @@ app
       beforeProfileChange: () => preserveDedicatedPin(coreOwnerIntent(false, false))
     })
     const systemProxy = createSystemProxyService({
-      native: (action, settings, revision) =>
-        systemProxyNative(nativePath(), stateContext(), action, settings, revision),
+      native: (action, settings, revision, allowConflictTakeover) =>
+        allowConflictTakeover
+          ? systemProxyNative(
+              nativePath(),
+              stateContext(),
+              action,
+              settings,
+              revision,
+              allowConflictTakeover
+            )
+          : systemProxyNative(nativePath(), stateContext(), action, settings, revision),
       pac: startPacServer,
       verifyTarget: verifyProxyTarget,
       notify: notifyClash,

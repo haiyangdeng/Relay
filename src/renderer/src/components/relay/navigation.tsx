@@ -160,6 +160,10 @@ function NavigationItem({
   const Icon = cardIcons[id]
   const managed = status.system?.status === 'active' || status.system?.status === 'applied'
   const systemUnobserved = !status.systemObserved
+  const systemConflict =
+    status.systemObserved === true &&
+    status.system?.status === 'conflict' &&
+    status.system.canRetireDetached !== true
   const tunEnabled =
     status.tun?.session.phase === 'active' && status.tun.session.traffic === 'forwarding'
   const toggles: Partial<
@@ -169,7 +173,11 @@ function NavigationItem({
       checked: managed,
       // A click joins any read-only inspection and checks a fresh native report.
       disabled: status.systemWriting === true,
-      title: systemUnobserved ? '状态未获取；点击检查并启用系统代理' : '系统代理（使用已保存设置）'
+      title: systemUnobserved
+        ? '状态未获取；点击检查并启用系统代理'
+        : systemConflict
+          ? '系统代理存在外部配置冲突；打开系统代理页面处理'
+          : '系统代理（使用已保存设置）'
     },
     tun: {
       checked: panelSwitch?.checked ?? tunEnabled,
@@ -301,8 +309,10 @@ function NavigationItem({
                 {id === 'tun' && (closingTun || startingTun) && (
                   <span className="relay-nav-state">{closingTun ? '关闭中' : '开启中'}</span>
                 )}
-                {id === 'sysproxy' && (switchingSystem || systemUnobserved) && (
-                  <span className="relay-nav-state">{switchingSystem ? '切换中' : '未获取'}</span>
+                {id === 'sysproxy' && (switchingSystem || systemUnobserved || systemConflict) && (
+                  <span className="relay-nav-state">
+                    {switchingSystem ? '切换中' : systemUnobserved ? '未获取' : '冲突'}
+                  </span>
                 )}
               </span>
               {!toggle && (

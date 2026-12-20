@@ -63,6 +63,7 @@ export interface SystemProxyReport {
   canApply: boolean
   canRestore: boolean
   canRetireDetached?: boolean
+  canTakeOverConflict?: boolean
   recordID?: string
   quitProxyPorts?: number[]
   currentProxyPorts?: number[]
@@ -157,6 +158,7 @@ export function systemProxyReport(raw: unknown): SystemProxyReport {
           'canApply',
           'canRestore',
           'canRetireDetached',
+          'canTakeOverConflict',
           'recordID',
           'quitProxyPorts',
           'currentProxyPorts',
@@ -181,6 +183,7 @@ export function systemProxyReport(raw: unknown): SystemProxyReport {
     typeof raw.canApply !== 'boolean' ||
     typeof raw.canRestore !== 'boolean' ||
     (raw.canRetireDetached !== undefined && typeof raw.canRetireDetached !== 'boolean') ||
+    (raw.canTakeOverConflict !== undefined && typeof raw.canTakeOverConflict !== 'boolean') ||
     (raw.recordID !== undefined &&
       (typeof raw.recordID !== 'string' ||
         !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(raw.recordID))) ||
@@ -210,6 +213,8 @@ export function systemProxyReport(raw: unknown): SystemProxyReport {
       (!raw.recordID ||
         raw.canApply ||
         !['active', 'pending', 'conflict'].includes(String(raw.status)))) ||
+    (raw.canTakeOverConflict === true &&
+      (!raw.recordID || raw.canRestore || String(raw.status) !== 'conflict')) ||
     (raw.currentPacURLHashes !== undefined &&
       (!Array.isArray(raw.currentPacURLHashes) ||
         raw.currentPacURLHashes.length > 4096 ||
@@ -251,6 +256,9 @@ export function systemProxyReport(raw: unknown): SystemProxyReport {
     canRestore: raw.canRestore,
     ...(typeof raw.canRetireDetached === 'boolean'
       ? { canRetireDetached: raw.canRetireDetached }
+      : {}),
+    ...(typeof raw.canTakeOverConflict === 'boolean'
+      ? { canTakeOverConflict: raw.canTakeOverConflict }
       : {}),
     ...(typeof raw.recordID === 'string' ? { recordID: raw.recordID } : {}),
     ...(Array.isArray(raw.quitProxyPorts) ? { quitProxyPorts: [...raw.quitProxyPorts] } : {}),

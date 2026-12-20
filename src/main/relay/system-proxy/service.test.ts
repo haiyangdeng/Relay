@@ -50,12 +50,17 @@ function fixture() {
         async (
           action: 'inspect' | 'prepare' | 'apply' | 'prepareRestore' | 'restore' | 'retireDetached',
           _settings?: NativeSystemProxySettings,
-          _revision?: string
+          _revision?: string,
+          _allowConflictTakeover?: boolean
         ): Promise<SystemProxyReport> => {
           if (action === 'prepare')
             return {
               ...structuredClone(current),
-              canApply: ['inactive', 'active', 'applied'].includes(current.status),
+              canApply:
+                ['inactive', 'active', 'applied'].includes(current.status) ||
+                (_allowConflictTakeover === true &&
+                  current.status === 'conflict' &&
+                  current.canTakeOverConflict === true),
               canRetireDetached: false
             }
           if (action === 'retireDetached') {
@@ -69,6 +74,7 @@ function fixture() {
               canApply: false,
               canRestore: false,
               canRetireDetached: false,
+              canTakeOverConflict: false,
               quitProxyPorts: undefined
             }
           }
@@ -81,6 +87,7 @@ function fixture() {
               canApply: false,
               canRestore: true,
               canRetireDetached: false,
+              canTakeOverConflict: false,
               quitProxyPorts: undefined
             }
           if (action === 'restore')
@@ -90,7 +97,8 @@ function fixture() {
               revision: 'c'.repeat(64),
               recordID: undefined,
               canApply: false,
-              canRestore: false
+              canRestore: false,
+              canTakeOverConflict: false
             }
           return structuredClone(current)
         }
@@ -749,4 +757,32 @@ describe('Explicit apply after a proven detached restoration record', () => {
       expect(f.close).not.toHaveBeenCalled()
     }
   )
+  it('forwards explicit conflict takeover through prepare and apply without calling retireDetached', async () => {
+    const f = fixture()
+    f.adapters.confirm.mockResolvedValue(true)
+    f.set({
+      status: 'conflict',
+      recordID: '00000000-0000-0000-0000-000000000009',
+      canApply: false,
+      canRestore: false,
+      canRetireDetached: false,
+      canTakeOverConflict: true,
+      currentProxyPorts: [18191],
+      currentLoopbackProxyPorts: [18191]
+    })
+    await expect(
+      f.service.prepare({ ...settings, allowConflictTakeover: 'yes' as unknown as boolean })
+    ).rejects.toThrow('冲突接管参数无效')
+    const plan = await f.service.prepare({ ...settings, allowConflictTakeover: true })
+    expect(plan.report.canApply).toBe(true)
+    const result = await f.service.execute({ evidenceId: plan.evidenceId })
+    expect(result.status).toBe('applied')
+    expect(
+      f.adapters.native.mock.calls.map(([action, , , takeover]) => [action, takeover])
+    ).toEqual([
+      ['prepare', true],
+      ['prepare', true],
+      ['apply', true]
+    ])
+  })
 })

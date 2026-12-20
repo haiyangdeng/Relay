@@ -8,6 +8,7 @@ import {
 import {
   submitSystemProxy,
   canPrepareSystemProxy,
+  canTakeOverConflictingSystemProxy,
   systemProxyPortFromCore,
   systemProxyListenerPort,
   selectedSystemProxyServices
@@ -239,5 +240,43 @@ describe('one-action system proxy workflow', () => {
       'reply lost'
     )
     expect(failed).toHaveBeenCalledTimes(2)
+  })
+  it('supports explicit takeover only for a non-detached settled conflict', async () => {
+    const conflict: SystemProxyReport = {
+      status: 'conflict',
+      revision: 'r',
+      location: 'l',
+      recordID: evidenceId,
+      canApply: false,
+      canRestore: false,
+      canRetireDetached: false,
+      canTakeOverConflict: true,
+      services: [],
+      warnings: []
+    }
+    expect(canTakeOverConflictingSystemProxy(conflict)).toBe(true)
+    expect(canTakeOverConflictingSystemProxy({ ...conflict, canRetireDetached: true })).toBe(false)
+    expect(canTakeOverConflictingSystemProxy({ ...conflict, canTakeOverConflict: false })).toBe(
+      false
+    )
+    expect(canTakeOverConflictingSystemProxy({ ...conflict, status: 'uncertain' })).toBe(false)
+
+    const plan = { evidenceId, action: 'apply', report: { ...conflict, canApply: true } }
+    const result = { status: 'applied', warnings: [] }
+    const invoke = vi.fn().mockResolvedValueOnce(plan).mockResolvedValueOnce(result)
+    expect(await submitSystemProxy('takeover', settings, invoke, () => {})).toBe(result)
+    expect(invoke.mock.calls).toEqual([
+      ['relaySystemProxyPrepare', { ...settings, allowConflictTakeover: true }],
+      ['relaySystemProxyExecute', { evidenceId }]
+    ])
+
+    const blocked = vi
+      .fn()
+      .mockResolvedValueOnce({ evidenceId, action: 'apply', report: conflict })
+      .mockResolvedValueOnce(undefined)
+    await expect(submitSystemProxy('takeover', settings, blocked, () => {})).rejects.toThrow(
+      '状态需要核对'
+    )
+    expect(blocked.mock.calls.at(-1)).toEqual(['relaySystemProxyCancel', { evidenceId }])
   })
 })

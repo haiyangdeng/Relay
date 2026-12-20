@@ -139,7 +139,7 @@
           <span class="release-pill">V1.2.0</span>
           <p>
             全新浅色与深色工作区<span id="release-strip-note"
-              >Apple Silicon 与 Intel · 构建 42</span
+              >Apple Silicon 与 Intel · 构建 43</span
             >
           </p>
         </div>
@@ -429,7 +429,7 @@
           <div class="version-picker">
             <label for="release-version">版本</label
             ><select id="release-version">
-              <option value="1.2.0-build.42">V1.2.0 · 构建 42</option>
+              <option value="1.2.0-build.43">V1.2.0 · 构建 43</option>
             </select>
           </div>
         </div>
@@ -483,7 +483,7 @@
           </p>
           <a
             id="release-notes-link"
-            href="https://github.com/haiyangdeng/Relay/releases/tag/v1.2.0-build.42"
+            href="https://github.com/haiyangdeng/Relay/releases/tag/v1.2.0-build.43"
             >查看发行说明、源码与验证范围 ↗</a
           >
         </div>
@@ -491,37 +491,38 @@
           <summary><span>V1.2.0 版本内容</span><span aria-hidden="true">＋</span></summary>
           <ul id="release-notes-list">
             <li>
-              新版概览集中显示内核状态和客户端入口。工作区支持浅色、深色和跟随系统，侧栏可直接切换代理模式。
+              修复 macOS
+              系统设置精简关闭态代理键导致系统代理误报“配置冲突”、开关显示关闭且无法开启的死锁，手动模式同步清理闲置历史
+              PAC 字段并保留完整原始恢复快照。
             </li>
             <li>
-              Claude
-              桌面端支持安全启动与重启。后台监控定期检查进程及子进程的连接，发现异常时提醒。可手动核对固定节点的出口
-              IP。
+              新增非 detached
+              冲突的显式「忽略冲突并重新接管」恢复入口（拒绝覆盖未确认事务），侧栏卡片发生外部冲突时显示「冲突」状态提示。
             </li>
             <li>
-              Claude Code 增加代理环境变量冲突检查和历史备份核对。桌面登录支持检查 Edge 策略、启动
-              Claude 和 Antigravity。
+              继承构建 42 的浅色/深色双主题工作区、Claude 全进程树防直连连接审计、8
+              秒本地保护监控、固定节点出口 IP 核验与受管 TUN 监听校验。
             </li>
             <li>
-              Apple Silicon 已在 macOS 15.7.7 虚拟机与宿主机验证升级与防直连监控；Intel 安装包通过
-              Rosetta 完成 992 项原生自测与组件校验，Intel 真机界面与真实 TUN 接管仍待实测。
+              Intel 已在 macOS 26.6.2 原生真机完成覆盖升级、界面验收与原生系统代理自测；Apple
+              Silicon 已完成同源编译、签名与逐字节一致性核对，真机界面与真实 TUN 接管待实测。
             </li>
           </ul>
         </details>
         <noscript
           ><p class="scope-note">
             <a
-              href="https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.42/Relay-1.2.0-macOS-arm64.pkg"
-              >下载 Apple Silicon 构建 42</a
+              href="https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.43/Relay-1.2.0-macOS-arm64.pkg"
+              >下载 Apple Silicon 构建 43</a
             >
             ·
             <a
-              href="https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.42/Relay-1.2.0-macOS-x64.pkg"
-              >下载 Intel 构建 42</a
+              href="https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.43/Relay-1.2.0-macOS-x64.pkg"
+              >下载 Intel 构建 43</a
             >
             ·
             <a
-              href="https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.42/SHA256SUMS"
+              href="https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.43/SHA256SUMS"
               >SHA256SUMS</a
             >
           </p></noscript

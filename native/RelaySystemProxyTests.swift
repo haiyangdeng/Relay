@@ -70,8 +70,8 @@ func runRelaySystemProxySelfTests() -> Int32 {
             guard proxyConfigurationsReadable else { throw AssistantError("fixture proxy read failed") }
             return try current.services.map { try Proxy.dictionary($0.configuration) } + otherConfigurations
         })
-        func input(_ action: String, _ settings: Proxy.Settings? = nil, _ revision: String? = nil) -> Proxy.Input { Proxy.Input(context: context, action: action, settings: settings, expectedRevision: revision) }
-        func run(_ action: String, _ settings: Proxy.Settings? = nil, _ revision: String? = nil) throws -> Proxy.Report { try Proxy.perform(input(action, settings, revision), environment: environment) }
+        func input(_ action: String, _ settings: Proxy.Settings? = nil, _ revision: String? = nil, _ allowConflictTakeover: Bool? = nil) -> Proxy.Input { Proxy.Input(context: context, action: action, settings: settings, expectedRevision: revision, allowConflictTakeover: allowConflictTakeover) }
+        func run(_ action: String, _ settings: Proxy.Settings? = nil, _ revision: String? = nil, _ allowConflictTakeover: Bool? = nil) throws -> Proxy.Report { try Proxy.perform(input(action, settings, revision, allowConflictTakeover), environment: environment) }
         let manual = Proxy.Settings(mode: "manual", host: "127.0.0.1", port: 18191, socks: false, bypass: ["localhost", "10.0.0.0/8", "*.company.local"], excludeSimple: true, serviceIDs: ["A"], pacURL: nil)
         current = Proxy.Snapshot(location: original.location, services: [
             Proxy.Service(id: "A", name: "Wi-Fi", enabled: true, configuration: try data(["ProxyAutoDiscoveryEnable": 1]))
@@ -87,7 +87,7 @@ func runRelaySystemProxySelfTests() -> Int32 {
         let applied = try run("apply", manual, plan.revision)
         check(applied.status == "applied" && applied.canRestore && applied.recordID != nil && writes == 1, "confirmed manual change persists restoration evidence")
         let value = try Proxy.dictionary(current.services[0].configuration)
-        check((value["HTTPEnable"] as? Int) == 1 && value["HTTPSProxy"] as? String == "127.0.0.1" && value["HTTPSPort"] as? Int == 18191 && value["SOCKSEnable"] as? Int == 0 && value["ProxyAutoConfigEnable"] as? Int == 0, "manual HTTP and HTTPS disable competing PAC/discovery and optional SOCKS")
+        check((value["HTTPEnable"] as? Int) == 1 && value["HTTPSProxy"] as? String == "127.0.0.1" && value["HTTPSPort"] as? Int == 18191 && value["SOCKSEnable"] as? Int == 0 && value["ProxyAutoConfigEnable"] as? Int == 0 && value["ProxyAutoConfigURLString"] == nil, "manual HTTP and HTTPS disable competing PAC/discovery and optional SOCKS and strip stale PAC URL")
         check(NSDictionary(dictionary: value["PrivateUnknown"] as? [String: Any] ?? [:]).isEqual(to: try Proxy.dictionary(original.services[0].configuration)["PrivateUnknown"] as? [String: Any] ?? [:]), "unknown proxy keys and opaque credential data survive modification")
         check(current.services[1] == original.services[1] && current.services[2] == original.services[2], "unselected and disabled services stay unchanged")
         check(value["ExceptionsList"] as? [String] == manual.bypass && value["ExcludeSimpleHostnames"] as? Int == 1, "internal bypass list and simple hostname option are explicit")
@@ -328,6 +328,67 @@ func runRelaySystemProxySelfTests() -> Int32 {
         let copiedInspection = try run("inspect")
         check(copiedInspection.recordID == nil && copiedInspection.currentPacURLHashes?.contains(NetworkConfiguration.digest(Data(pac.pacURL!.utf8))) == true, "PAC copied to another scope stays detectable after scoped restoration clears the record")
         otherConfigurations = []
+        current = original
+        // Regression 1: macOS System Settings can strip disabled 0 flags, stale
+        // inactive PAC URLs, and insert default FTPPassive=1 while active HTTP/HTTPS
+        // remain unchanged; Relay must stay active and restorable rather than conflict.
+        let driftPlan = try run("prepare", manual)
+        let driftApplied = try run("apply", manual, driftPlan.revision)
+        var strippedWiFi = try Proxy.dictionary(current.services[0].configuration)
+        strippedWiFi.removeValue(forKey: "ProxyAutoConfigEnable")
+        strippedWiFi.removeValue(forKey: "ProxyAutoDiscoveryEnable")
+        strippedWiFi.removeValue(forKey: "SOCKSEnable")
+        strippedWiFi["FTPPassive"] = 1
+        current = Proxy.Snapshot(location: original.location, services: [
+            Proxy.Service(id: "A", name: "Wi-Fi", enabled: true, configuration: try data(strippedWiFi))
+        ] + Array(current.services.dropFirst()))
+        let afterDrift = try run("inspect")
+        check(afterDrift.status == "active" && afterDrift.canRestore && !afterDrift.canRetireDetached && !afterDrift.canTakeOverConflict && afterDrift.recordID == driftApplied.recordID, "macOS stripping disabled proxy flags keeps Relay active and restorable")
+        let driftPrepare = try run("prepare", manual)
+        check(driftPrepare.status == "active" && driftPrepare.canApply, "prepare remains admissible after macOS strips disabled flags")
+        let driftRestorePlan = try run("prepareRestore")
+        let driftRestored = try run("restore", nil, driftRestorePlan.revision)
+        check(driftRestored.status == "restored" && current == original && !fm.fileExists(atPath: active.path), "restore succeeds after macOS strips disabled flags and returns exact original")
+        // Regression 2: genuine non-detached conflict (external ExceptionsList edit while
+        // still pointing to 18191) blocks normal apply/restore, but explicit conflict takeover
+        // preserves old history, adopts the external baseline, and recovers cleanly.
+        let conflictPlan = try run("prepare", manual)
+        let conflictApplied = try run("apply", manual, conflictPlan.revision)
+        let conflictOldHistory = root.appendingPathComponent(conflictApplied.recordID!)
+        let conflictOldRecordBytes = try Data(contentsOf: conflictOldHistory.appendingPathComponent("record.json"))
+        let conflictOldPhaseBytes = try Data(contentsOf: conflictOldHistory.appendingPathComponent("phase.json"))
+        var editedBypass = try Proxy.dictionary(current.services[0].configuration)
+        editedBypass["ExceptionsList"] = ["external.invalid"]
+        current = Proxy.Snapshot(location: original.location, services: [
+            Proxy.Service(id: "A", name: "Wi-Fi", enabled: true, configuration: try data(editedBypass))
+        ] + Array(current.services.dropFirst()))
+        let editedBaseline = current
+        let conflictObserved = try run("inspect")
+        check(conflictObserved.status == "conflict" && !conflictObserved.canRestore && !conflictObserved.canRetireDetached && conflictObserved.canTakeOverConflict, "non-detached external bypass edit reports conflict with explicit takeover available")
+        check(!(try run("prepare", manual)).canApply, "normal prepare remains blocked on non-detached conflict")
+        rejects("normal apply remains blocked on non-detached conflict") { _ = try run("apply", manual, conflictObserved.revision) }
+        rejects("non-apply actions reject allowConflictTakeover") { _ = try run("inspect", nil, nil, true) }
+        let takeoverPlan = try run("prepare", manual, nil, true)
+        check(takeoverPlan.status == "conflict" && takeoverPlan.canApply && takeoverPlan.canTakeOverConflict && takeoverPlan.revision == conflictObserved.revision, "explicit conflict takeover prepare admits apply without mutating system")
+        let takenOver = try run("apply", manual, takeoverPlan.revision, true)
+        check(takenOver.status == "applied" && takenOver.canRestore && !takenOver.canTakeOverConflict && takenOver.recordID != conflictApplied.recordID, "explicit conflict takeover recovers into a fresh active transaction")
+        let takeoverRecord = try JSONDecoder().decode(LifecycleRecord.self, from: Data(contentsOf: root.appendingPathComponent(takenOver.recordID! + "/record.json")))
+        check(try takeoverRecord.parent == nil && Proxy.changedServiceIDs(takeoverRecord.original, editedBaseline).isEmpty && Proxy.changedServiceIDs(takeoverRecord.before, editedBaseline).isEmpty, "conflict takeover uses the observed external state as the new restoration baseline")
+        check(try Data(contentsOf: conflictOldHistory.appendingPathComponent("record.json")) == conflictOldRecordBytes && Data(contentsOf: conflictOldHistory.appendingPathComponent("phase.json")) == conflictOldPhaseBytes, "conflict takeover preserves previous record history untouched")
+        let takeoverRestorePlan = try run("prepareRestore")
+        let takeoverRestored = try run("restore", nil, takeoverRestorePlan.revision)
+        check(takeoverRestored.status == "restored" && current == editedBaseline && !fm.fileExists(atPath: active.path), "restore after conflict takeover returns the external baseline")
+        current = original
+        behavior = "lostAck"
+        let uncertainConflictPlan = try run("prepare", manual)
+        _ = try run("apply", manual, uncertainConflictPlan.revision)
+        var uncertainEdited = try Proxy.dictionary(current.services[0].configuration); uncertainEdited["HTTPPort"] = 19998
+        current = Proxy.Snapshot(location: current.location, services: [Proxy.Service(id: "A", name: "Wi-Fi", enabled: true, configuration: try data(uncertainEdited))] + Array(current.services.dropFirst()))
+        let uncertainConflict = try run("inspect")
+        let uncertainTakeoverPlan = try run("prepare", manual, nil, true)
+        check(uncertainConflict.status == "conflict" && !uncertainConflict.canTakeOverConflict && !uncertainTakeoverPlan.canApply, "uncertain transaction never admits conflict takeover")
+        behavior = "apply"
+        try fm.removeItem(at: active)
         current = original
         let stalePlan = try run("prepare", manual)
         current = Proxy.Snapshot(location: "Location-B", services: original.services)
