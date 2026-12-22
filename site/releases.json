@@ -5,7 +5,8 @@
   "releases": [
     {
       "version": "1.3.0",
-      "status": "pending",
+      "status": "published",
+      "publishedAt": "2026-12-22",
       "minimumOS": "macOS 13 或更高版本",
       "notes": [
         "修复系统升级自动复检两处判断缺陷：过滤原生 Edge 检测固定返回的 4 条通用说明（避免 6 项策略已完整生效时误报警告，同时保留缺失加固项告警与强制启用冲突报错）；Claude 复检严格 fail-closed 并复用进行中的实时检查（未取得新鲜结果时明确显示「待确认」，不再误报正常）。",
@@ -19,13 +20,17 @@
           "arch": "arm64",
           "label": "Apple Silicon",
           "filename": "Relay-1.3.0-macOS-arm64.pkg",
-          "buildVersion": "46"
+          "buildVersion": "46",
+          "url": "https://github.com/haiyangdeng/Relay/releases/download/v1.3.0/Relay-1.3.0-macOS-arm64.pkg",
+          "sha256": "1d4a862b899e44ddc118828ee8e835875c16eb1ee6b20775a9668205627c03c3"
         },
         {
           "arch": "x64",
           "label": "Intel",
           "filename": "Relay-1.3.0-macOS-x64.pkg",
-          "buildVersion": "46"
+          "buildVersion": "46",
+          "url": "https://github.com/haiyangdeng/Relay/releases/download/v1.3.0/Relay-1.3.0-macOS-x64.pkg",
+          "sha256": "a54b839ff863a18f7734d0c67c9fb74af2fe906da51534a7e798d5d19c08c0e3"
         }
       ]
     },
