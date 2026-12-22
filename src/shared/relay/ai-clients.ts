@@ -121,6 +121,12 @@ export interface ClaudeProtectionAlertState {
   checkedAt: string
 }
 
+export function isClaudeProtectionAlert(
+  state: ClaudeProtectionAlertState | null | undefined
+): boolean {
+  return !!state && state.status !== 'ok' && state.status !== 'inactive'
+}
+
 export interface ClaudeExitIpResult {
   ip: string
   ipVersion: 4 | 6

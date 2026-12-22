@@ -1,9 +1,9 @@
 {
   "version": 1,
   "capability": "runtime-resources-v1",
-  "clientSHA256": "5ddea2dcb99232a92f9b6c87e791f513f12b44488243f34c1bc0b5d31c20938c",
+  "clientSHA256": "a12b919041f4e82faa800f18c4b8992e9b54b38dbbf2627a1b9d0ae853eeedc4",
   "cores": {
-    "arm64": "6c211be8a99257e980ed6a69d7eb4c2cae12946eebcd2b7fd4a2e6b7aebfcbbe",
+    "arm64": "a7dcd3ffe59be033ed1b4000a4ae90acdf2ab41450536e02445692ea124195c2",
     "x64": "bd9f2b38256b05b643f6a33273669b4df2c2b32b5a25db0b8db41a0a0199bc3b"
   }
 }

@@ -29,6 +29,10 @@ import {
   type RelayFloatingTrafficSample,
   type RelayFloatingTrafficSnapshot
 } from '../../../shared/relay/floating-traffic'
+import {
+  isClaudeProtectionAlert,
+  type ClaudeProtectionAlertState
+} from '../../../shared/relay/ai-clients'
 import { shellTrayStatus, type ShellTrayObservation } from '../../../shared/relay/shell-tray'
 import type { TrayTrafficFrameRequest } from '../../../shared/relay/tray-traffic-frame'
 import type { RelayShellHost } from './service'
@@ -65,6 +69,10 @@ export function createElectronShellHost(adapters: {
   groupStyleChanged?(style: RelayShellSettings['trayProxyGroupStyle']): void
   information?(): ShellTrayObservation
   workflowMenuOpening?(): Promise<void>
+  claudeProtection?: {
+    relaunch(): Promise<void>
+    openDetails?(): void
+  }
   directories?: readonly (
     | { label: string; open(): Promise<void> }
     | { label: string; capture(): ((assertAvailable: () => void) => Promise<void>) | undefined }
@@ -93,6 +101,7 @@ export function createElectronShellHost(adapters: {
   receiveTrayTrafficFrame(raw: unknown): void
   trayTrafficStyle(): { icon: string; colored: boolean; textColor: string }
   setWorkflowMenu(items: MenuItemConstructorOptions[]): void
+  setClaudeProtectionAlert(state: ClaudeProtectionAlertState | null): void
 } {
   const floatingResources = adapters.floating
   let iconSettings = defaultShellSettings(),
@@ -110,7 +119,10 @@ export function createElectronShellHost(adapters: {
     floatingLoadWindow: BrowserWindow | undefined,
     closeToTray = false,
     workflowItems: MenuItemConstructorOptions[] = [],
+    claudeAlert: ClaudeProtectionAlertState | null = null,
+    alertTitleApplied = false,
     commandItems = (): MenuItemConstructorOptions[] => []
+  const isClaudeAlerting = (): boolean => isClaudeProtectionAlert(claudeAlert)
   const trayFrames = createTrayTrafficFrameGate()
   let plainTrayImage: Electron.NativeImage | undefined, paintedAt: number | undefined
   const resetTrayFrame = (): void => {
@@ -132,10 +144,12 @@ export function createElectronShellHost(adapters: {
         : n >= 1024
           ? `${(n / 1024).toFixed(1)}K`
           : `${n}B`
-    const title =
+    const alerting = isClaudeAlerting()
+    const baseTitle =
       snapshot.status === 'ready'
         ? `↑${rate(snapshot.sample.up)}/s ↓${rate(snapshot.sample.down)}/s`
         : ''
+    const title = alerting ? (baseTitle ? `⚠️ ${baseTitle}` : '⚠️') : baseTitle
     if (
       snapshot.status !== 'ready' ||
       (color !== 'white' && color !== 'black') ||
@@ -177,7 +191,7 @@ export function createElectronShellHost(adapters: {
       image.setTemplateImage(false)
       owner.setImage(image)
       paintedAt = performance.now()
-      owner.setTitle('')
+      owner.setTitle(isClaudeAlerting() ? '⚠️' : '')
     })
     try {
       view.webContents.send('relayTrayTrafficDraw', {
@@ -595,12 +609,49 @@ export function createElectronShellHost(adapters: {
       { label: '关于 Relay', role: 'about' }
     ]
   }
+  const claudeAlertMenuItems = (): MenuItemConstructorOptions[] => {
+    if (!claudeAlert || !isClaudeProtectionAlert(claudeAlert)) return []
+    const alert = claudeAlert
+    return [
+      {
+        id: 'claudeProtectionAlertSummary',
+        label: `⚠️ ${alert.summary}`,
+        enabled: false
+      },
+      ...(alert.canRelaunch && adapters.claudeProtection?.relaunch
+        ? [
+            {
+              id: 'claudeProtectionRelaunch',
+              label: '安全重启 Claude（恢复防直连）',
+              enabled: !disposed && (!adapters.canPerform || adapters.canPerform()),
+              click: () => {
+                if (disposed || (adapters.canPerform && !adapters.canPerform())) return
+                void adapters.claudeProtection?.relaunch().catch(() => {
+                  if (!disposed) showWindow()
+                })
+              }
+            }
+          ]
+        : []),
+      {
+        id: 'claudeProtectionDetails',
+        label: '打开 Relay 查看保护详情',
+        click: () => {
+          if (disposed) return
+          if (adapters.claudeProtection?.openDetails) adapters.claudeProtection.openDetails()
+          else showWindow()
+        }
+      },
+      { type: 'separator' as const }
+    ]
+  }
   // Keep the fixed upstream ordering while retaining Relay's owned-instance actions.
   const menuTemplate = (): MenuItemConstructorOptions[] => {
     const commands = commandItems()
     const section = (...actions: RelayShellAction[]): MenuItemConstructorOptions[] =>
       actions.flatMap((action) => commands.filter((item) => item.id === action))
     return [
+      ...claudeAlertMenuItems(),
       ...section('showWindow', 'showFloatingWindow', 'ruleMode', 'globalMode', 'directMode'),
       { type: 'separator' },
       ...section('triggerSysProxy', 'triggerTun'),
@@ -647,17 +698,40 @@ export function createElectronShellHost(adapters: {
     if (disposed) return
     contextMenu = Menu.buildFromTemplate(menuTemplate())
     if (tray && !tray.isDestroyed()) {
+      const alerting = isClaudeAlerting()
       trayFrames.cancel()
       paintedAt = undefined
       plainTrayImage = trayImage(
         iconSettings,
-        adapters.information?.() ?? { systemProxy: undefined, tun: undefined }
+        adapters.information?.() ?? { systemProxy: undefined, tun: undefined },
+        { alert: alerting }
       )
       tray.setImage(plainTrayImage)
-      if (adapters.information)
+      if (adapters.information) {
+        const baseTooltip = `${shellTrayStatus(adapters.information()).tooltip}\n本次会话记录，非实时系统复核\n状态点不代表 Claude/Codex 防直连保护`
+        const protectionLine =
+          alerting && claudeAlert
+            ? `\n⚠️ Claude 保护异常：${claudeAlert.summary}`
+            : claudeAlert?.status === 'ok'
+              ? `\nClaude 保护：${claudeAlert.summary}`
+              : ''
+        tray.setToolTip(`${baseTooltip}${protectionLine}`)
+      } else if (alerting && claudeAlert) {
+        tray.setToolTip(`Relay\n⚠️ Claude 保护异常：${claudeAlert.summary}`)
+      } else if (claudeAlert !== null) {
         tray.setToolTip(
-          `${shellTrayStatus(adapters.information()).tooltip}\n本次会话记录，非实时系统复核\n状态点不代表 Claude/Codex 防直连保护`
+          claudeAlert.status === 'ok' ? `Relay\nClaude 保护：${claudeAlert.summary}` : 'Relay'
         )
+      }
+      if (!showTrayTraffic) {
+        if (alerting) {
+          tray.setTitle('⚠️')
+          alertTitleApplied = true
+        } else if (alertTitleApplied) {
+          tray.setTitle('')
+          alertTitleApplied = false
+        }
+      }
       // Electron v43.8.0 Cocoa opens an attached menu from mouseDown (left),
       // while rightMouseUp only emits right-click. Route both explicitly.
       tray.setContextMenu(null)
@@ -697,7 +771,8 @@ export function createElectronShellHost(adapters: {
     if (!tray || tray.isDestroyed()) {
       const icon = trayImage(
         iconSettings,
-        adapters.information?.() ?? { systemProxy: undefined, tun: undefined }
+        adapters.information?.() ?? { systemProxy: undefined, tun: undefined },
+        { alert: isClaudeAlerting() }
       )
       const owner = new Tray(icon)
       tray = owner
@@ -792,7 +867,8 @@ export function createElectronShellHost(adapters: {
     trayTrafficStyle: () =>
       trayTrafficStyle(
         iconSettings,
-        adapters.information?.() ?? { systemProxy: undefined, tun: undefined }
+        adapters.information?.() ?? { systemProxy: undefined, tun: undefined },
+        { alert: isClaudeAlerting() }
       ),
     invalidateFloatingTraffic: () => {
       floatingTraffic?.invalidate()
@@ -802,6 +878,18 @@ export function createElectronShellHost(adapters: {
     setWorkflowMenu(items: MenuItemConstructorOptions[]): void {
       workflowItems = items
       updateMenuSafely()
+    },
+    setClaudeProtectionAlert(state: ClaudeProtectionAlertState | null): void {
+      if (disposed) return
+      const prev = claudeAlert
+      const next = state ? { ...state } : null
+      claudeAlert = next
+      const changed =
+        isClaudeProtectionAlert(prev) !== isClaudeProtectionAlert(next) ||
+        prev?.status !== next?.status ||
+        prev?.summary !== next?.summary ||
+        prev?.canRelaunch !== next?.canRelaunch
+      if (changed) updateMenuSafely()
     },
     ensureTray(actions, run) {
       ensureTrayIcon()
@@ -945,7 +1033,15 @@ export function createElectronShellHost(adapters: {
         settings.trayShowTraffic && !settings.disableTray && !!tray && !tray.isDestroyed()
       if (!showTrayTraffic) {
         resetTrayFrame()
-        if (tray && !tray.isDestroyed()) tray.setTitle('')
+        if (tray && !tray.isDestroyed()) {
+          if (isClaudeAlerting()) {
+            tray.setTitle('⚠️')
+            alertTitleApplied = true
+          } else {
+            tray.setTitle('')
+            alertTitleApplied = false
+          }
+        }
       }
       syncTraffic()
       if (startup && settings.silentStart) {
@@ -1003,6 +1099,8 @@ export function createElectronShellHost(adapters: {
       if (tray && !tray.isDestroyed()) tray.destroy()
       tray = undefined
       contextMenu = undefined
+      claudeAlert = null
+      alertTitleApplied = false
       closeToTray = false
     }
   }

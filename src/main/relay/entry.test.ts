@@ -816,6 +816,7 @@ vi.mock('./shell/electron-host', () => ({
       setWorkflowMenu: vi.fn((items: MenuItemConstructorOptions[]) => {
         fixture.trayItems = items
       }),
+      setClaudeProtectionAlert: vi.fn(),
       shouldHideOnClose: fixture.shellShouldHide,
       refreshMenu: vi.fn(),
       invalidateFloatingTraffic: vi.fn()

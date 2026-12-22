@@ -590,9 +590,9 @@ enum RelayTunTCPListener {
         let release = withUnsafePointer(to: &system.release) {
             $0.withMemoryRebound(to: CChar.self, capacity: releaseCapacity) { String(cString: $0) }
         }
-        // macOS 13 (Darwin 22), 14 (23), 15 (24), and 26 (25) share the exact
+        // macOS 13 (Darwin 22) through macOS 27 (Darwin 27) share the exact
         // pcblist_n TLV layout; verify() independently checks every struct size.
-        guard ["22.", "23.", "24.", "25."].contains(where: { release.hasPrefix($0) }) else { throw Failure.unsupported }
+        guard ["22.", "23.", "24.", "25.", "26.", "27."].contains(where: { release.hasPrefix($0) }) else { throw Failure.unsupported }
         var needed = 0
         guard sysctlbyname("net.inet.tcp.pcblist_n", nil, &needed, nil, 0) == 0,
               needed >= 48, needed <= maximum - 65536 else { throw Failure.unsupported }

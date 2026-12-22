@@ -142,8 +142,9 @@ enum RelayChildListenerVerifier {
             let bytes = raw.prefix { $0 != 0 }
             return String(decoding: bytes, as: UTF8.self)
         }
-        // macOS 13 (Darwin 22), 14 (23), 15 (24), and 26 (25) share the exact pcblist_n TLV layout.
-        guard ["22.", "23.", "24.", "25."].contains(where: { release.hasPrefix($0) }) else { return nil }
+        // macOS 13 (Darwin 22) through macOS 27 (Darwin 27) share the exact pcblist_n TLV layout;
+        // verifyPcb() independently checks every header, trailer, and TLV struct length.
+        guard ["22.", "23.", "24.", "25.", "26.", "27."].contains(where: { release.hasPrefix($0) }) else { return nil }
 
         let attempts = max(1, min(maxAttempts, 16))
         for attempt in 0..<attempts {

@@ -278,6 +278,80 @@ describe('createClaudeProtectionMonitor', () => {
     monitor.dispose()
   })
 
+  it('shares the in-flight inspection across concurrent checkNow calls instead of returning stale state', async () => {
+    let release!: (value: ClaudeDesktopProtectionStatus) => void
+    let callCount = 0
+    const inspectClaude = vi.fn(async () => {
+      callCount += 1
+      if (callCount === 1) return makeStatus()
+      return new Promise<ClaudeDesktopProtectionStatus>((resolve) => {
+        release = resolve
+      })
+    })
+    const monitor = createClaudeProtectionMonitor({
+      intervalMs: 60_000,
+      isPaused: () => false,
+      liveDedicated: async () => LIVE,
+      plannedDedicated: async () => LIVE,
+      inspectClaude,
+      publish: vi.fn(),
+      notify: vi.fn(),
+      now: () => new Date(NOW)
+    })
+
+    // Seed initial healthy state.
+    const initial = await monitor.checkNow()
+    expect(initial?.status).toBe('ok')
+
+    // Start two concurrent checks while second inspection is still pending.
+    const first = monitor.checkNow()
+    const second = monitor.checkNow()
+    await vi.waitFor(() => expect(inspectClaude).toHaveBeenCalledTimes(2))
+
+    // Finish the in-flight inspection with an alert; BOTH callers must receive it.
+    release(
+      makeStatus({
+        desktopState: 'unprotected',
+        runningProxyServer: null,
+        matchesExpectedProxy: false
+      })
+    )
+    const [res1, res2] = await Promise.all([first, second])
+    expect(inspectClaude).toHaveBeenCalledTimes(2)
+    expect(res1?.status).toBe('unprotected')
+    expect(res2?.status).toBe('unprotected')
+    monitor.dispose()
+  })
+
+  it('returns undefined when checkNow is called while paused or suspended even after a prior ok check', async () => {
+    let paused = false
+    const inspectClaude = vi.fn(async () => makeStatus())
+    const monitor = createClaudeProtectionMonitor({
+      intervalMs: 60_000,
+      isPaused: () => paused,
+      liveDedicated: async () => LIVE,
+      plannedDedicated: async () => LIVE,
+      inspectClaude,
+      publish: vi.fn(),
+      notify: vi.fn(),
+      now: () => new Date(NOW)
+    })
+
+    expect((await monitor.checkNow())?.status).toBe('ok')
+    expect(monitor.state()?.status).toBe('ok')
+
+    paused = true
+    expect(await monitor.checkNow()).toBeUndefined()
+    // Cached state() remains readable, while checkNow() refuses to impersonate a fresh check.
+    expect(monitor.state()?.status).toBe('ok')
+
+    paused = false
+    monitor.suspend()
+    expect(await monitor.checkNow()).toBeUndefined()
+    expect(inspectClaude).toHaveBeenCalledTimes(1)
+    monitor.dispose()
+  })
+
   it('transitions from ok to unconfirmed alert instead of keeping stale ok when inspectClaude throws', async () => {
     const published: ClaudeProtectionAlertState[] = []
     const notified: ClaudeProtectionAlertState[] = []

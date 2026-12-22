@@ -9,6 +9,11 @@ import { RELAY_SIMPLE_CHANNELS } from '../shared/relay/simple'
 import { RELAY_SIMPLE_SOURCE_CHANNELS } from '../shared/relay/simple-sources'
 import { RELAY_SIMPLE_CONFIGURATION_CHANNELS } from '../shared/relay/simple-configuration'
 import { RELAY_SIMPLE_PUBLICATION_CHANNELS } from '../shared/relay/simple-publication'
+import { RELAY_HTTP_REDIRECT_CHANNELS } from '../shared/relay/http-redirect-rewrite'
+import {
+  RELAY_OS_UPGRADE_CHANNELS,
+  RELAY_OS_UPGRADE_EVENT_CHANNEL
+} from '../shared/relay/os-upgrade-check'
 import { createReadonlyFloatingBridge } from './relay-floating'
 
 // 允许的 invoke channels 白名单
@@ -253,6 +258,8 @@ const validInvokeChannels = [
   'relayClaudeExitIpCheck',
   'relayDesktopAppsStatus',
   'relayAntigravityLaunch',
+  ...RELAY_HTTP_REDIRECT_CHANNELS,
+  ...RELAY_OS_UPGRADE_CHANNELS,
   'relayIsolatedProbeTargets',
   'relayIsolatedProbePrepare',
   'relayIsolatedProbeRun',
@@ -488,6 +495,7 @@ const validListenChannels = [
   'relayDataRestored',
   'relayBackupPreparationsInvalidated',
   'relayClaudeProtectionAlert',
+  RELAY_OS_UPGRADE_EVENT_CHANNEL,
   'mihomoLogs',
   'mihomoConnections',
   'mihomoTraffic',

@@ -28,6 +28,7 @@ import { RelayRecoveryPanel } from '@renderer/components/relay/recovery-panel'
 import { RelayCodePanel } from '@renderer/components/relay/code-panel'
 import { RelayDesktopReadinessPanel } from '@renderer/components/relay/desktop-readiness-panel'
 import { RelayDesktopAppsPanel } from '@renderer/components/relay/desktop-apps-panel'
+import { RelayHttpRedirectPanel } from '@renderer/components/relay/http-redirect-panel'
 import { RelayDesktopSessionPanel } from '@renderer/components/relay/desktop-session-panel'
 import { RelayEdgePanel } from '@renderer/components/relay/edge-panel'
 import { RelayGuardReadinessPanel } from '@renderer/components/relay/guard-readiness-panel'
@@ -77,6 +78,10 @@ import {
   mergeLoadedPreferences
 } from '@renderer/components/relay/preferences-panel'
 import type { ClaudeProtectionAlertState } from '../../../shared/relay/ai-clients'
+import {
+  RELAY_OS_UPGRADE_EVENT_CHANNEL,
+  type OsUpgradeRecheckReport
+} from '../../../shared/relay/os-upgrade-check'
 import type { RelayShellState } from '../../../shared/relay/shell'
 import { SIMPLE_MODULES, type SimpleModule } from '../../../shared/simple-config'
 import type { TunSessionState } from '../../../shared/relay/tun'
@@ -248,9 +253,12 @@ export default function RelayWorkspace(): React.JSX.Element {
   const [desktopNotice, setDesktopNotice] = useState('')
   const [desktopState, setDesktopState] = useState<RelayDesktopState>()
   const [desktopSessionNotice, setDesktopSessionNotice] = useState('')
+  const [httpRedirectRevision, setHttpRedirectRevision] = useState(0)
   const [claudeAlert, setClaudeAlert] = useState<ClaudeProtectionAlertState | null>(null)
   const [claudeAlertBusy, setClaudeAlertBusy] = useState(false)
   const [claudeAlertNotice, setClaudeAlertNotice] = useState('')
+  const [osUpgradeReport, setOsUpgradeReport] = useState<OsUpgradeRecheckReport | null>(null)
+  const [osUpgradeBusy, setOsUpgradeBusy] = useState(false)
   const [edgeReport, setEdgeReport] = useState<RelayEdgePreparation>()
   const [edgeNotice, setEdgeNotice] = useState('')
   const [guardReadiness, setGuardReadiness] = useState<RelayGuardReadiness>()
@@ -1665,10 +1673,22 @@ export default function RelayWorkspace(): React.JSX.Element {
   useEffect(() => {
     if (status?.nativeReady !== true) return
     let active = true
-    const off = window.electron.ipcRenderer.on('relayClaudeProtectionAlert', (_event, payload) => {
-      if (!active || !payload || typeof payload !== 'object') return
-      setClaudeAlert(payload as ClaudeProtectionAlertState)
-    })
+    const offClaude = window.electron.ipcRenderer.on(
+      'relayClaudeProtectionAlert',
+      (_event, payload) => {
+        if (!active || !payload || typeof payload !== 'object') return
+        setClaudeAlert(payload as ClaudeProtectionAlertState)
+      }
+    )
+    const offOsUpgrade = window.electron.ipcRenderer.on(
+      RELAY_OS_UPGRADE_EVENT_CHANNEL,
+      (_event, payload) => {
+        if (!active) return
+        setOsUpgradeReport(
+          payload && typeof payload === 'object' ? (payload as OsUpgradeRecheckReport) : null
+        )
+      }
+    )
     void window.electron.ipcRenderer
       .invoke('relayClaudeProtectionState')
       .then((state) => {
@@ -1677,11 +1697,50 @@ export default function RelayWorkspace(): React.JSX.Element {
         }
       })
       .catch(() => {})
+    void window.electron.ipcRenderer
+      .invoke('relayOsUpgradeState')
+      .then((report) => {
+        if (active && report && typeof report === 'object') {
+          setOsUpgradeReport(report as OsUpgradeRecheckReport)
+        }
+      })
+      .catch(() => {})
     return () => {
       active = false
-      off()
+      offClaude()
+      offOsUpgrade()
     }
   }, [status?.nativeReady])
+
+  const dismissOsUpgradeReport = async (): Promise<void> => {
+    if (osUpgradeBusy) return
+    setOsUpgradeBusy(true)
+    try {
+      const next = (await window.electron.ipcRenderer.invoke(
+        'relayOsUpgradeDismiss'
+      )) as OsUpgradeRecheckReport | null
+      setOsUpgradeReport(next)
+    } catch {
+      setOsUpgradeReport((prev) => (prev ? { ...prev, dismissed: true } : null))
+    } finally {
+      setOsUpgradeBusy(false)
+    }
+  }
+
+  const rerunOsUpgradeCheck = async (): Promise<void> => {
+    if (osUpgradeBusy || busy) return
+    setOsUpgradeBusy(true)
+    try {
+      const next = (await window.electron.ipcRenderer.invoke(
+        'relayOsUpgradeRecheck'
+      )) as OsUpgradeRecheckReport | null
+      if (next) setOsUpgradeReport(next)
+    } catch {
+      // Ignore transient local inspection failures.
+    } finally {
+      setOsUpgradeBusy(false)
+    }
+  }
 
   const relaunchFromAlert = async (): Promise<void> => {
     if (claudeAlertBusy || busy) return
@@ -1702,6 +1761,11 @@ export default function RelayWorkspace(): React.JSX.Element {
 
   const showClaudeAlert =
     !!claudeAlert && claudeAlert.status !== 'ok' && claudeAlert.status !== 'inactive'
+  const showOsUpgradeBanner = !!osUpgradeReport && !osUpgradeReport.dismissed
+  const osUpgradeHasError = !!osUpgradeReport?.items.some((item) => item.severity === 'error')
+  const osUpgradeNeedsEdgeAction = !!osUpgradeReport?.items.some(
+    (item) => item.id === 'edgePolicy' && item.severity !== 'ok'
+  )
 
   return (
     <BasePage
@@ -1758,6 +1822,56 @@ export default function RelayWorkspace(): React.JSX.Element {
                       前往桌面登录
                     </button>
                   )}
+            </div>
+          </div>
+        )}
+        {showOsUpgradeBanner && osUpgradeReport && (
+          <div
+            className={`relay-claude-alert relay-os-upgrade-alert ${
+              osUpgradeHasError ? 'is-danger' : osUpgradeReport.hasIssues ? 'is-warn' : 'is-ok'
+            }`}
+            role="status"
+          >
+            <div className="relay-claude-alert-body">
+              <strong>
+                {osUpgradeReport.previousOsVersion !== osUpgradeReport.currentOsVersion
+                  ? `检测到 macOS 升级（${osUpgradeReport.previousOsVersion} → ${osUpgradeReport.currentOsVersion}），已完成本地只读保护复检`
+                  : `检测到系统内核变更（Darwin ${osUpgradeReport.previousDarwinRelease} → ${osUpgradeReport.currentDarwinRelease}），已完成本地只读保护复检`}
+              </strong>
+              <ul className="relay-os-upgrade-list">
+                {osUpgradeReport.items.map((item) => (
+                  <li key={item.id}>
+                    <span>
+                      {item.severity === 'ok' ? '✅' : item.severity === 'error' ? '❌' : '⚠️'}{' '}
+                      {item.title}：{item.summary}
+                    </span>
+                    {item.detail && item.severity !== 'ok' && (
+                      <p className="relay-os-upgrade-detail">{item.detail}</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="relay-claude-alert-actions">
+              {osUpgradeNeedsEdgeAction && activePanel !== 'desktop-login' && (
+                <button type="button" onClick={() => navigate(relayWorkspaceLink('desktop-login'))}>
+                  前往桌面登录
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={osUpgradeBusy || busy}
+                onClick={() => void rerunOsUpgradeCheck()}
+              >
+                {osUpgradeBusy ? '复检中…' : '重新复检'}
+              </button>
+              <button
+                type="button"
+                disabled={osUpgradeBusy}
+                onClick={() => void dismissOsUpgradeReport()}
+              >
+                知道了
+              </button>
             </div>
           </div>
         )}
@@ -2405,8 +2519,14 @@ export default function RelayWorkspace(): React.JSX.Element {
             ready={status?.nativeReady === true}
             busy={busy}
             desktopState={desktopState}
-            refreshKey={`${desktopState?.host ?? ''}:${desktopState?.snapshot?.phase ?? ''}:${localState?.phase ?? ''}:${tunState?.phase ?? ''}`}
+            refreshKey={`${desktopState?.host ?? ''}:${desktopState?.snapshot?.phase ?? ''}:${localState?.phase ?? ''}:${tunState?.phase ?? ''}:${httpRedirectRevision}`}
             onDesktopAction={(action) => void desktopAction(action)}
+          />
+          <RelayHttpRedirectPanel
+            active={activePanel === 'desktop-login'}
+            ready={status?.nativeReady === true}
+            busy={busy}
+            onUpdated={() => setHttpRedirectRevision((n) => n + 1)}
           />
           <RelayEdgePanel
             report={edgeReport}

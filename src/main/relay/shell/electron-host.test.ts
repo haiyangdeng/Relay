@@ -1771,3 +1771,89 @@ describe('Tray proxy-group visibility uses the existing preference transaction',
     expect(f.load).toHaveBeenCalledOnce()
   })
 })
+
+describe('Persistent tray Claude protection alert status', () => {
+  it('shows red alert badge, tooltip summary, and relaunch/details menu actions, then restores cleanly on recovery', async () => {
+    const relaunch = vi.fn(async () => {})
+    const openDetails = vi.fn()
+    const f = setup({
+      information: () => ({ mode: 'rule', systemProxy: true, tun: false }),
+      claudeProtection: { relaunch, openDetails }
+    })
+    f.host.ensureTray(shellShortcutActions, vi.fn())
+    const tray = fixture.trays[0]
+    const createFromPath = vi.mocked(nativeImage.createFromPath)
+    createFromPath.mockClear()
+    tray.setTitle.mockClear()
+
+    f.host.setClaudeProtectionAlert({
+      status: 'unprotected',
+      summary: 'Claude 未经 Relay 保护启动',
+      detail: '检测到 Claude 可能从 Dock 启动。',
+      runningProxyServer: null,
+      expectedProxyServer: 'http://127.0.0.1:17891',
+      directExternalTcp: 0,
+      directExternalUdp: 0,
+      directExternalIpv6: 0,
+      canRelaunch: true,
+      checkedAt: '2026-12-22T01:00:00.000Z'
+    })
+
+    expect(String(createFromPath.mock.lastCall?.[0])).toContain('relay-tray-red')
+    expect(tray.setTitle).toHaveBeenLastCalledWith('⚠️')
+    const alertTooltip = String(tray.setToolTip.mock.lastCall?.[0])
+    expect(alertTooltip).toContain('状态点不代表 Claude/Codex 防直连保护')
+    expect(alertTooltip).toContain('⚠️ Claude 保护异常：Claude 未经 Relay 保护启动')
+
+    const alertMenu = fixture.menu.mock.lastCall?.[0] ?? []
+    expect(alertMenu[0]?.label).toBe('⚠️ Claude 未经 Relay 保护启动')
+    expect(alertMenu[0]?.enabled).toBe(false)
+    const relaunchItem = alertMenu.find((item) => item.id === 'claudeProtectionRelaunch')
+    expect(relaunchItem?.label).toBe('安全重启 Claude（恢复防直连）')
+    relaunchItem?.click?.()
+    expect(relaunch).toHaveBeenCalledOnce()
+
+    const detailsItem = alertMenu.find((item) => item.id === 'claudeProtectionDetails')
+    detailsItem?.click?.()
+    expect(openDetails).toHaveBeenCalledOnce()
+
+    // Calling again with identical alert state should not churn tray rebuilds.
+    const menuCallsBeforeDup = fixture.menu.mock.calls.length
+    f.host.setClaudeProtectionAlert({
+      status: 'unprotected',
+      summary: 'Claude 未经 Relay 保护启动',
+      detail: '检测到 Claude 可能从 Dock 启动。',
+      runningProxyServer: null,
+      expectedProxyServer: 'http://127.0.0.1:17891',
+      directExternalTcp: 0,
+      directExternalUdp: 0,
+      directExternalIpv6: 0,
+      canRelaunch: true,
+      checkedAt: '2026-12-22T01:00:08.000Z'
+    })
+    expect(fixture.menu.mock.calls.length).toBe(menuCallsBeforeDup)
+
+    // Recovery back to ok clears badge, removes alert items, and restores normal blue icon.
+    createFromPath.mockClear()
+    f.host.setClaudeProtectionAlert({
+      status: 'ok',
+      summary: 'Claude 防直连保护正常',
+      detail: '已锁定 http://127.0.0.1:17891',
+      runningProxyServer: 'http://127.0.0.1:17891',
+      expectedProxyServer: 'http://127.0.0.1:17891',
+      directExternalTcp: 0,
+      directExternalUdp: 0,
+      directExternalIpv6: 0,
+      canRelaunch: false,
+      checkedAt: '2026-12-22T01:00:16.000Z'
+    })
+
+    expect(String(createFromPath.mock.lastCall?.[0])).toContain('relay-tray-blue')
+    expect(tray.setTitle).toHaveBeenLastCalledWith('')
+    const recoveredMenu = fixture.menu.mock.lastCall?.[0] ?? []
+    expect(recoveredMenu.some((item) => item.id === 'claudeProtectionAlertSummary')).toBe(false)
+    expect(String(tray.setToolTip.mock.lastCall?.[0])).toContain(
+      'Claude 保护：Claude 防直连保护正常'
+    )
+  })
+})

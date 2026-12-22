@@ -1,5 +1,22 @@
 # 版本记录
 
+## 1.3.0 · 构建 46 — 2026-12-22
+
+Apple Silicon 与 Intel 同步更新至构建 46。[发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.3.0)
+
+- **适配 macOS 27（Darwin 27）内核 TCP 监听归属校验**：
+  - 将 `RelayChildListenerVerifier` 与 `RelayTunOwnedChild` 中的 `net.inet.tcp.pcblist_n` Darwin allowlist 扩展至 `22–27`，保留逐字段 TLV 长度强校验，并重建双架构通用 TUN 与原生组件（`RelayTunHelper` / `RelayTunClient` / `RelayTunUninstall`、`RelayNative`、`RelayBrowser.app`）。
+- **增强 Claude 本地防直连保护与托盘常驻告警**：
+  - 桌面登录运行/待处理期间不再暂停每 8 秒执行一次的后台审计，仅在卸载/退出阶段暂停。
+  - 菜单栏托盘常驻显示 Claude 保护异常状态（红色警示图标、`⚠️` 标记、悬停异常摘要，右键菜单置顶异常说明与一键「安全重启 Claude（恢复防直连）」入口），恢复正常后自动还原。
+- **新增系统升级后自动本地只读环境复检（零外网请求）**：
+  - 在 `<stateRoot>/os-environment-stamp.json`（权限 `0600`）记录当前 macOS 与 Darwin 版本；跨版本升级后自动执行纯本地只读复检（内核监听校验兼容性、Edge 强制代理及 `QuicAllowed`/`BuiltInDnsClientEnabled` 加固项完整性、Claude 防直连状态）。
+  - 精准过滤原生 Edge 检测固定返回的 4 条通用说明（避免 6 项策略已完整生效时误报警告，同时保留缺失加固项告警与强制启用冲突报错）；Claude 复检严格 fail-closed 并复用进行中的实时检查（未取得新鲜结果时明确显示「待确认」，不再误报正常）。
+- **新增通用「内网 HTTP 登录 302 跳转改写」白名单桥接与 Edge 导入提示**：
+  - 在「桌面登录」新增默认关闭、仅存本机私有配置的明文 `http://` 导航 GET 重定向改写白名单（仅对命中前缀且 `Accept` 含 `text/html` 的 `301/302/303/307/308` 改写为 `200` 页面跳转并完整保留 `Set-Cookie`，自动对接 Antigravity「代理启动」）；所有 HTTPS（`CONNECT`）与非命中请求全透明透传，无需安装任何证书。
+  - 在 Edge 策略面板补充 macOS 15+/26/27 手动点系统设置左下角「`+`」导入 `Claude-Edge-Network.mobileconfig` 的操作提示。
+- **验证范围**：Apple Silicon 已在 macOS 27.3.1（Darwin 27.3.0）真机完成构建 46 覆盖升级、Edge 6 项强制策略生效核对、8 秒后台监控与原生自测（含 13 项内核监听归属校验与 53 项 Claude 防直连启动校验）以及独立只读复核；Intel 安装包已通过 Rosetta `x86_64` 原生自测与解包逐字节一致性校验，Intel 真机图形界面与真实 TUN 接管仍待实测。
+
 ## 1.2.0 · 构建 43 — 2026-12-20
 
 Apple Silicon 与 Intel 同步更新至构建 43。[发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.2.0-build.43)

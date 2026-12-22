@@ -12,6 +12,7 @@ import { access, readdir, readFile } from 'fs/promises'
 import { join } from 'path'
 import {
   hasDirectExternalSocket,
+  isClaudeProtectionAlert,
   type ClaudeDesktopProtectionStatus,
   type ClaudeProtectionAlertState
 } from '../../../shared/relay/ai-clients'
@@ -162,9 +163,7 @@ export interface PlannedDedicatedTarget {
   socksPort?: number
 }
 
-export function isClaudeProtectionAlert(state: ClaudeProtectionAlertState): boolean {
-  return state.status !== 'ok' && state.status !== 'inactive'
-}
+export { isClaudeProtectionAlert }
 
 export function redactProxyForDisplay(raw: string | null | undefined): string {
   if (!raw) return '未设置'
@@ -400,7 +399,7 @@ export function createClaudeProtectionMonitor(adapters: {
   let timer: ReturnType<typeof setInterval> | undefined
   let disposed = false
   let suspended = false
-  let inFlight = false
+  let inFlightPromise: Promise<ClaudeProtectionAlertState | undefined> | undefined
   let sawClaudeCodeConfig = false
   let latest: ClaudeProtectionAlertState | undefined
   let lastNotifiedSignature: string | undefined
@@ -424,48 +423,52 @@ export function createClaudeProtectionMonitor(adapters: {
     return latest
   }
 
-  const runOnce = async (): Promise<ClaudeProtectionAlertState | undefined> => {
-    if (disposed || suspended || inFlight || adapters.isPaused()) return latest
-    inFlight = true
-    try {
-      const live = await adapters.liveDedicated().catch(() => undefined)
-      const target = live ?? (await adapters.plannedDedicated().catch(() => undefined))
-      const status = await adapters.inspectClaude({
-        ...(target?.httpPort ? { httpPort: target.httpPort } : {}),
-        ...(target?.socksPort ? { socksPort: target.socksPort } : {})
-      })
-      if (disposed) return latest
-      if (status.claudeCode.exists) {
-        sawClaudeCodeConfig = true
+  const runOnce = (): Promise<ClaudeProtectionAlertState | undefined> => {
+    if (inFlightPromise) return inFlightPromise
+    if (disposed || suspended || adapters.isPaused()) return Promise.resolve(undefined)
+    const run = (async (): Promise<ClaudeProtectionAlertState | undefined> => {
+      try {
+        const live = await adapters.liveDedicated().catch(() => undefined)
+        const target = live ?? (await adapters.plannedDedicated().catch(() => undefined))
+        const status = await adapters.inspectClaude({
+          ...(target?.httpPort ? { httpPort: target.httpPort } : {}),
+          ...(target?.socksPort ? { socksPort: target.socksPort } : {})
+        })
+        if (disposed) return undefined
+        if (status.claudeCode.exists) {
+          sawClaudeCodeConfig = true
+        }
+        const expectedClaudeCodeConfig =
+          sawClaudeCodeConfig ||
+          (!status.claudeCode.exists &&
+            ((await adapters.hasManagedClaudeCodeConfig?.().catch(() => false)) ?? false))
+        const next = evaluateClaudeProtectionAlert(status, live, now().toISOString(), {
+          expectedClaudeCodeConfig
+        })
+        return commit(next, status)
+      } catch {
+        if (disposed) return undefined
+        // Fail closed: never retain a stale "ok / 0 direct" status when audit throws.
+        const failed: ClaudeProtectionAlertState = {
+          status: 'unconfirmed',
+          summary: 'Claude 保护状态审计失败',
+          detail:
+            '未能读取或核验当前 Claude 进程与连接审计状态；已清除上次正常结论，请检查权限或刷新核查。',
+          runningProxyServer: null,
+          expectedProxyServer: null,
+          directExternalTcp: 0,
+          directExternalUdp: 0,
+          directExternalIpv6: 0,
+          canRelaunch: false,
+          checkedAt: now().toISOString()
+        }
+        return commit(failed)
+      } finally {
+        inFlightPromise = undefined
       }
-      const expectedClaudeCodeConfig =
-        sawClaudeCodeConfig ||
-        (!status.claudeCode.exists &&
-          ((await adapters.hasManagedClaudeCodeConfig?.().catch(() => false)) ?? false))
-      const next = evaluateClaudeProtectionAlert(status, live, now().toISOString(), {
-        expectedClaudeCodeConfig
-      })
-      return commit(next, status)
-    } catch {
-      if (disposed) return latest
-      // Fail closed: never retain a stale "ok / 0 direct" status when audit throws.
-      const failed: ClaudeProtectionAlertState = {
-        status: 'unconfirmed',
-        summary: 'Claude 保护状态审计失败',
-        detail:
-          '未能读取或核验当前 Claude 进程与连接审计状态；已清除上次正常结论，请检查权限或刷新核查。',
-        runningProxyServer: null,
-        expectedProxyServer: null,
-        directExternalTcp: 0,
-        directExternalUdp: 0,
-        directExternalIpv6: 0,
-        canRelaunch: false,
-        checkedAt: now().toISOString()
-      }
-      return commit(failed)
-    } finally {
-      inFlight = false
-    }
+    })()
+    inFlightPromise = run
+    return run
   }
 
   return {

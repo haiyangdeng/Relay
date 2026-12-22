@@ -1,8 +1,34 @@
 {
   "schemaVersion": 1,
   "repositoryUrl": "https://github.com/haiyangdeng/Relay",
-  "currentVersion": "1.2.0-build.43",
+  "currentVersion": "1.3.0",
   "releases": [
+    {
+      "version": "1.3.0",
+      "status": "pending",
+      "minimumOS": "macOS 13 或更高版本",
+      "notes": [
+        "修复系统升级自动复检两处判断缺陷：过滤原生 Edge 检测固定返回的 4 条通用说明（避免 6 项策略已完整生效时误报警告，同时保留缺失加固项告警与强制启用冲突报错）；Claude 复检严格 fail-closed 并复用进行中的实时检查（未取得新鲜结果时明确显示「待确认」，不再误报正常）。",
+        "在「桌面登录」Edge 描述文件指引中补充 macOS 15+/26/27 手动点系统设置左下角「+」导入 Claude-Edge-Network.mobileconfig 的操作提示。",
+        "适配 macOS 27（Darwin 27）内核 TCP 监听归属校验（pcblist_n TLV allowlist 扩展至 Darwin 22–27），修复升级到 macOS 27.3.1 后 TUN 专用监听与原生端口归属自检受阻问题。",
+        "增强 Claude 本地保护监控：桌面登录期间不再暂停 8 秒后台审计；托盘常驻显示 Claude 保护异常状态（红色警示图标、⚠️ 标记、菜单顶部异常摘要与一键「安全重启 Claude（恢复防直连）」入口）。",
+        "在「桌面登录」新增通用「内网 HTTP 登录 302 跳转改写」白名单设置（默认关闭，仅存本机私有配置）：仅对命中的明文 http:// 导航 GET（Accept 含 text/html）将 301/302/303/307/308 改写为 200 页面跳转并完整保留 Set-Cookie，自动对接 Antigravity「代理启动」。"
+      ],
+      "assets": [
+        {
+          "arch": "arm64",
+          "label": "Apple Silicon",
+          "filename": "Relay-1.3.0-macOS-arm64.pkg",
+          "buildVersion": "46"
+        },
+        {
+          "arch": "x64",
+          "label": "Intel",
+          "filename": "Relay-1.3.0-macOS-x64.pkg",
+          "buildVersion": "46"
+        }
+      ]
+    },
     {
       "version": "1.2.0-build.43",
       "status": "published",

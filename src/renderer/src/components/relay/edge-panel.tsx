@@ -26,7 +26,9 @@ export function RelayEdgePanel({
       </p>
       <p>
         先在设备管理及 Edge
-        策略页核对组织或已有策略，再检查并打开描述文件。安装仍需在系统设置确认；助手不会替你安装或关闭浏览器。
+        策略页核对组织或已有策略，再检查并打开描述文件。安装仍需在系统设置确认；若 macOS
+        系统设置停在设备管理列表未自动弹出安装项，可点左下角「+」按钮，在 Relay 数据目录的 Profiles
+        文件夹中手动选择 Claude-Edge-Network.mobileconfig 导入。助手不会替你安装或关闭浏览器。
       </p>
       <div className="relay-action">
         <button disabled={busy || !ready} onClick={onInspect}>

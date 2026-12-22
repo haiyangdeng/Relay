@@ -27,13 +27,15 @@ function scaledTrayImage(
 }
 export function trayImage(
   settings: Pick<RelayShellSettings, 'disableTrayIconColor' | 'customTrayIcons'>,
-  observation: ShellTrayObservation
+  observation: ShellTrayObservation,
+  options?: { alert?: boolean }
 ): Electron.NativeImage {
-  const observed = shellTrayStatus(observation).icon,
+  const alerting = options?.alert === true
+  const observed = alerting ? 'red' : shellTrayStatus(observation).icon,
     status = observed ?? 'white',
     custom =
       (observed ? settings.customTrayIcons[observed] : '') || settings.customTrayIcons.default
-  if (custom) {
+  if (custom && !alerting) {
     const source = nativeImage.createFromDataURL(shellTrayIconData(custom))
     if (source.isEmpty()) throw new Error('托盘PNG解码失败。')
     return scaledTrayImage(source, true, 16)
@@ -44,7 +46,7 @@ export function trayImage(
       trayMenuForeground() === '#ffffff'
         ? { blue: blueIcon, green: greenIcon, red: redIcon }
         : { blue: blueDarkIcon, green: greenDarkIcon, red: redDarkIcon },
-    colored = !settings.disableTrayIconColor && status !== 'white',
+    colored = alerting || (!settings.disableTrayIconColor && status !== 'white'),
     path = colored ? coloredIcons[status as 'blue' | 'green' | 'red'] : templateIcon
   const source = nativeImage.createFromPath(path)
   if (source.isEmpty()) throw new Error('随包托盘图标不可用。')
@@ -82,17 +84,19 @@ export function trayTrafficStyle(
     RelayShellSettings,
     'disableTrayIconColor' | 'customTrayIcons' | 'trayTrafficTextColor'
   >,
-  observation: ShellTrayObservation
+  observation: ShellTrayObservation,
+  options?: { alert?: boolean }
 ): { icon: string; colored: boolean; textColor: string } {
-  const observed = shellTrayStatus(observation).icon,
+  const alerting = options?.alert === true
+  const observed = alerting ? 'red' : shellTrayStatus(observation).icon,
     status = observed ?? 'white',
-    custom = !!(
-      (observed ? settings.customTrayIcons[observed] : '') || settings.customTrayIcons.default
-    ),
-    colored = !custom && !settings.disableTrayIconColor && status !== 'white'
+    custom =
+      !alerting &&
+      !!((observed ? settings.customTrayIcons[observed] : '') || settings.customTrayIcons.default),
+    colored = alerting || (!custom && !settings.disableTrayIconColor && status !== 'white')
   const preference = settings.trayTrafficTextColor
   return {
-    icon: trayImage(settings, observation).toDataURL({ scaleFactor: 3 }),
+    icon: trayImage(settings, observation, options).toDataURL({ scaleFactor: 3 }),
     colored,
     textColor:
       preference === 'white'

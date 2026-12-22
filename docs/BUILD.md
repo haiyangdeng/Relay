@@ -1,6 +1,6 @@
 # 构建与发布准备
 
-本源码用于 **V1.2.0（构建 43）的 Apple Silicon（`arm64`）与 Intel（`x64`）统一源码与双架构安装包**。同一套源码和资源快照构建两种架构的安装包，发布前按下方流程核对产物与验证范围。
+本源码用于 **V1.3.0（构建 46）的 Apple Silicon（`arm64`）与 Intel（`x64`）统一源码与双架构安装包**。同一套源码和资源快照构建两种架构的安装包，发布前按下方流程核对产物与验证范围。
 
 ## 工具
 
@@ -53,7 +53,7 @@ App 中间产物位于 `release/apps.noindex/mac-arm64/Relay.app` 或 `release/a
 
 `.noindex` 用于避免 Spotlight 索引中间 App；Finder 浏览仍可能触发 Launch Services 登记。因此，共用的 `afterSign` 在全部验证通过后，还会核对本次固定 staging 路径、包身份和签名，仅对其中的 RelayBrowser、四个 Electron Helper 和 Relay 主 App 执行定向 `lsregister -u`。未注册路径返回退出码 1 时，只有只读复查确认精确路径已不存在才视为幂等成功；其余失败会中止构建。不重置注册库、不注销其他副本，也不改已安装 App。请勿从中间产物启动应用；之后再用 Finder 浏览这些目录仍可能重新登记。已有旧目录不会被新构建或产品卸载器自动删除。
 
-Installer 将已签名 App、系统代理组件、匹配的 TUN client／双架构核心及自动卸载组件组合成一个安装组件。App 版本为 `1.2.0`，安装产品版本包含内部构建号（如 `1.2.0.43`）。安装时根据实际登录用户绑定组件，不使用打包机器的用户 ID。安装器固定写入 `/Applications/Relay.app`；运行中的 Relay 或自有核心会使安装在改动前停止，需要用户手动退出。通过归属、摘要和恢复条件检查的旧版本可以升级并保留用户配置，未知或损坏的安装状态会被拒绝。重复构建同架构时需先移开原构建输出，第二架构可复用本次通过摘要和源码校验的 helper 构建。
+Installer 将已签名 App、系统代理组件、匹配的 TUN client／双架构核心及自动卸载组件组合成一个安装组件。App 版本为 `1.3.0`，安装产品版本包含内部构建号（如 `1.3.0.46`）。安装时根据实际登录用户绑定组件，不使用打包机器的用户 ID。安装器固定写入 `/Applications/Relay.app`；运行中的 Relay 或自有核心会使安装在改动前停止，需要用户手动退出。通过归属、摘要和恢复条件检查的旧版本可以升级并保留用户配置，未知或损坏的安装状态会被拒绝。重复构建同架构时需先移开原构建输出，第二架构可复用本次通过摘要和源码校验的 helper 构建。
 
 每个 App 会生成对应源码、资源清单及 App 文件/链接/模式的配对回执。installer 阶段再次核对该回执，拒绝把旧的同版本 App 与新的源码或 helper 组合。
 
@@ -77,10 +77,10 @@ python3 scripts/relay/build-public.py tun-installer --execute
 
 普通用户使用上方统一安装包即可，不需要执行此开发入口。该入口复用原 managed TUN 打包器，仍绑定**构建用户 UID**，仅供对应用户的本机开发，不作为通用 GitHub 下载。统一安装包使用独立的安装时用户绑定和升级事务，并校验 App、TUN client 与两架构 Core 的配对。
 
-保留应用内部 ID `local.relay.network.preview` 是为了与现有配置及安全绑定兼容，不影响显示版本 1.2.0。当前默认是 **ad-hoc 签名，无 Developer ID、公证**；源码公开不等于 Apple 公证。系统代理管理员组件安装仍需 macOS 授权。
+保留应用内部 ID `local.relay.network.preview` 是为了与现有配置及安全绑定兼容，不影响显示版本 1.3.0。当前默认是 **ad-hoc 签名，无 Developer ID、公证**；源码公开不等于 Apple 公证。系统代理管理员组件安装仍需 macOS 授权。
 
 ## 发布验证
 
-Intel 在 macOS 26.6.2 原生真机完成了构建 43 覆盖升级、图形界面验收与系统代理语义归一化／冲突接管修复验证，并在原生 `x86_64` 下通过系统代理 143 项及完整原生自测。两个安装包均由同一源码快照构建并展开核对应用、架构、内核、辅助组件、签名与业务代码逐字节一致。Apple Silicon 真机复测以及本版真实 TUN 接管尚未实测。详见[发行说明](../release-notes.md)。
+Apple Silicon 在 macOS 27.3.1（Darwin 27.3.0）原生真机完成了构建 46 覆盖升级、Edge 6 项强制策略（含 `QuicAllowed=false` 与 `BuiltInDnsClientEnabled=false`）核验、8 秒后台监控与独立只读复核，随包 `RelayNative --self-test` 在原生 `arm64` 与 Rosetta `x86_64` 下均通过 13/13 内核监听归属校验与 53/53 Claude 防直连启动校验。两个安装包均由同一源码快照构建并展开核对应用、架构、内核、辅助组件、签名与业务代码逐字节一致。Intel 真机图形界面与本版真实 TUN 接管尚未实测。详见[发行说明](../release-notes.md)。
 
 从干净检出重建时，应保留本次对应源码快照、工具版本、资源摘要、展开的 Installer 检查结果和安装包 SHA256SUMS。不同 SDK、Go 或签名工具的输出不应被描述为已经逐字节可复现。发布步骤见 [`RELEASING.md`](RELEASING.md)。

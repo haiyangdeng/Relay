@@ -69,6 +69,11 @@ import { RELAY_SIMPLE_CHANNELS } from '../../shared/relay/simple'
 import { RELAY_SIMPLE_SOURCE_CHANNELS } from '../../shared/relay/simple-sources'
 import { RELAY_SIMPLE_CONFIGURATION_CHANNELS } from '../../shared/relay/simple-configuration'
 import { RELAY_SIMPLE_PUBLICATION_CHANNELS } from '../../shared/relay/simple-publication'
+import { RELAY_HTTP_REDIRECT_CHANNELS } from '../../shared/relay/http-redirect-rewrite'
+import {
+  RELAY_OS_UPGRADE_CHANNELS,
+  RELAY_OS_UPGRADE_EVENT_CHANNEL
+} from '../../shared/relay/os-upgrade-check'
 import { getAppInfo as resolveConnectionAppInfo } from '../utils/app-info'
 import type { SubStoreAdvancedStart } from '../../shared/relay/substore'
 import { coreOwnerAction } from '../../shared/relay/core-owner'
@@ -191,6 +196,11 @@ import {
   hasCommittedClaudeCodeBackup
 } from './ai-clients/claude-monitor'
 import { createClaudeExitIpService } from './ai-clients/exit-ip'
+import {
+  createOsUpgradeCheckService,
+  type OsUpgradeCheckService
+} from './ai-clients/os-upgrade-check'
+import { createHttpRedirectBridge, type HttpRedirectBridge } from './http-redirect-bridge'
 import { downloadSubscription } from './subscriptions/transfer'
 import { createProviderService } from './providers/service'
 import { SubscriptionSourceStore } from './subscriptions/source-store'
@@ -2209,6 +2219,10 @@ app
       notify: notifyClash
     })
     let claudeMonitor: ReturnType<typeof createClaudeProtectionMonitor> | undefined
+    let osUpgradeCheck: OsUpgradeCheckService | undefined
+    let relaunchClaudeDesktopProtected: (() => Promise<unknown>) | undefined
+    let httpRedirectBridge: HttpRedirectBridge | undefined
+    let httpRedirectReady: Promise<unknown> | undefined
     let lastUnlockFlushAt = 0
     const onSuspend = (): void => {
       invalidateSubStoreNetwork()
@@ -3430,6 +3444,14 @@ app
       currentProxyVisibilityChanged: (visible) => trayWorkflows?.setCurrentProxyVisible(visible),
       proxyGroupsVisibilityChanged: (visible) => trayWorkflows?.setProxyGroupsVisible(visible),
       groupStyleChanged: (style) => trayWorkflows?.setGroupStyle(style),
+      claudeProtection: {
+        relaunch: async () => {
+          if (relaunchClaudeDesktopProtected) await relaunchClaudeDesktopProtected()
+        },
+        openDetails: () => {
+          shellHost.showWindow()
+        }
+      },
       workflowMenuOpening: async () => {
         requireCompleteIdle()
         // These observations can invalidate the cached workflow menu. Finish
@@ -5344,6 +5366,8 @@ app
       'relayClaudeExitIpCheck',
       'relayDesktopAppsStatus',
       'relayAntigravityLaunch',
+      ...RELAY_HTTP_REDIRECT_CHANNELS,
+      ...RELAY_OS_UPGRADE_CHANNELS,
       'relayIsolatedProbeTargets',
       'relayIsolatedProbePrepare',
       'relayIsolatedProbeRun',
@@ -7159,11 +7183,7 @@ app
       liveDedicated: liveDedicatedForClaude
     })
     claudeMonitor = createClaudeProtectionMonitor({
-      isPaused: () => {
-        if (automaticUninstallRequested || quitAfterRestore || shellQuitting) return true
-        const desk = desktop.state()
-        return desk.host === 'running' || desk.pending
-      },
+      isPaused: () => automaticUninstallRequested || quitAfterRestore || shellQuitting,
       liveDedicated: liveDedicatedForClaude,
       plannedDedicated: () =>
         localProxyPlanStore
@@ -7173,6 +7193,7 @@ app
       inspectClaude: (ports) => claudeDesktopStatusNative(nativePath(), stateContext(), ports),
       hasManagedClaudeCodeConfig: () => hasCommittedClaudeCodeBackup(stateContext().stateRoot),
       publish: (state) => {
+        shellHost.setClaudeProtectionAlert(state)
         if (window && !window.isDestroyed()) {
           window.webContents.send('relayClaudeProtectionAlert', state)
         }
@@ -7223,9 +7244,9 @@ app
       void claudeMonitor?.checkNow()
       return result
     })
-    ipcMain.handle('relayClaudeDesktopRelaunch', async (event, input: unknown) => {
-      trusted(event)
-      if (input !== undefined) throw new Error('Claude 安全重启不接受外部参数。')
+    const performProtectedClaudeRelaunch = async (): Promise<
+      Awaited<ReturnType<typeof claudeDesktopLaunchNative>>
+    > => {
       if (automaticUninstallRequested || quitAfterRestore || shellQuitting)
         throw new Error('Relay 正在退出，未重启 Claude。')
       const live = await liveDedicatedForClaude()
@@ -7239,11 +7260,44 @@ app
       })
       void claudeMonitor?.checkNow()
       return result
+    }
+    relaunchClaudeDesktopProtected = performProtectedClaudeRelaunch
+    ipcMain.handle('relayClaudeDesktopRelaunch', async (event, input: unknown) => {
+      trusted(event)
+      if (input !== undefined) throw new Error('Claude 安全重启不接受外部参数。')
+      return performProtectedClaudeRelaunch()
     })
     ipcMain.handle('relayClaudeProtectionState', async (event, input: unknown) => {
       trusted(event)
       if (input !== undefined) throw new Error('Claude 保护监控状态不接受参数。')
       return (await claudeMonitor?.checkNow()) ?? claudeMonitor?.state() ?? null
+    })
+    osUpgradeCheck = createOsUpgradeCheckService({
+      stateRoot: stateContext().stateRoot,
+      inspectEdge: () => inspectEdgeNative(nativePath(), stateContext()),
+      checkClaudeProtection: async () => (await claudeMonitor?.checkNow()) ?? null,
+      publish: (report) => {
+        if (window && !window.isDestroyed()) {
+          window.webContents.send(RELAY_OS_UPGRADE_EVENT_CHANNEL, report)
+        }
+      }
+    })
+    ipcMain.handle('relayOsUpgradeState', (event, input: unknown) => {
+      trusted(event)
+      if (input !== undefined) throw new Error('系统升级复检状态不接受参数。')
+      return osUpgradeCheck?.state() ?? null
+    })
+    ipcMain.handle('relayOsUpgradeDismiss', (event, input: unknown) => {
+      trusted(event)
+      if (input !== undefined) throw new Error('关闭系统升级复检提示不接受参数。')
+      return osUpgradeCheck?.dismiss() ?? null
+    })
+    ipcMain.handle('relayOsUpgradeRecheck', async (event, input: unknown) => {
+      trusted(event)
+      if (input !== undefined) throw new Error('重新执行系统环境复检不接受参数。')
+      if (automaticUninstallRequested || quitAfterRestore || shellQuitting)
+        throw new Error('Relay 正在退出，未执行环境复检。')
+      return (await osUpgradeCheck?.recheck()) ?? null
     })
     ipcMain.handle('relayClaudeExitIpCheck', async (event, input: unknown) => {
       trusted(event)
@@ -7281,7 +7335,7 @@ app
       }
       return claudeExitIp.check()
     })
-    const liveProxyPortForAntigravity = async (): Promise<number | undefined> => {
+    const rawLiveProxyPortForAntigravity = async (): Promise<number | undefined> => {
       if (localProxy.state().owned) return aiClients.antigravityPort()
       const tun = tunSession.state()
       if (!tun.owned || tun.pending || tun.phase !== 'active' || tun.traffic !== 'forwarding')
@@ -7307,6 +7361,70 @@ app
       }
       return undefined
     }
+    const reservedBridgePorts = (): ReadonlySet<number> => {
+      const reserved = new Set<number>([17890, 17891])
+      const local = localProxy.state()
+      for (const p of [
+        local.httpPort,
+        local.ports?.http,
+        local.ports?.socks,
+        local.ports?.mixed,
+        local.dedicated?.httpPort,
+        local.dedicated?.socksPort
+      ]) {
+        if (typeof p === 'number' && p >= 1024 && p <= 65535) reserved.add(p)
+      }
+      const tun = tunSession.state()
+      if (tun.owned && tun.sessionId) {
+        try {
+          const listeners = tunSession.desktopAppListeners(tun.sessionId)
+          for (const p of [
+            listeners.mixedPort,
+            listeners.httpPort,
+            listeners.dedicated?.httpPort,
+            listeners.dedicated?.socksPort
+          ]) {
+            if (typeof p === 'number' && p >= 1024 && p <= 65535) reserved.add(p)
+          }
+        } catch {
+          // Ignore inactive TUN listener lookup.
+        }
+      }
+      return reserved
+    }
+    httpRedirectBridge = createHttpRedirectBridge({
+      stateRoot: stateContext().stateRoot,
+      getUpstreamPort: rawLiveProxyPortForAntigravity,
+      getReservedPorts: reservedBridgePorts
+    })
+    const ensureHttpRedirectLoaded = (): Promise<unknown> => {
+      if (!httpRedirectBridge) return Promise.resolve()
+      if (!httpRedirectReady) {
+        httpRedirectReady = httpRedirectBridge.load().catch(() => undefined)
+      }
+      return httpRedirectReady
+    }
+    const liveProxyPortForAntigravity = async (): Promise<number | undefined> => {
+      await ensureHttpRedirectLoaded()
+      const upstream = await rawLiveProxyPortForAntigravity()
+      if (!upstream) return undefined
+      return httpRedirectBridge?.activePort() ?? upstream
+    }
+    ipcMain.handle('relayHttpRedirectState', async (event, input: unknown) => {
+      trusted(event)
+      if (input !== undefined) throw new Error('HTTP 302 改写状态查询不接受参数。')
+      await ensureHttpRedirectLoaded()
+      if (!httpRedirectBridge) throw new Error('HTTP 302 改写服务不可用。')
+      return httpRedirectBridge.status()
+    })
+    ipcMain.handle('relayHttpRedirectSave', async (event, input: unknown) => {
+      trusted(event)
+      if (automaticUninstallRequested || quitAfterRestore || shellQuitting)
+        throw new Error('Relay 正在退出，未保存 HTTP 302 改写规则。')
+      await ensureHttpRedirectLoaded()
+      if (!httpRedirectBridge) throw new Error('HTTP 302 改写服务不可用。')
+      return httpRedirectBridge.save(input)
+    })
     const cachedDesktopAppIcons: { claude: string | null; antigravity: string | null } = {
       claude: null,
       antigravity: null
@@ -7325,6 +7443,7 @@ app
       const claudeTarget = liveClaude ?? planDoc?.dedicated
       const antigravityPort =
         liveAntigravityPort ??
+        httpRedirectBridge?.activePort() ??
         (planDoc?.ports?.mixed && planDoc.ports.mixed >= 1024
           ? planDoc.ports.mixed
           : planDoc?.ports?.http && planDoc.ports.http >= 1024
@@ -8779,6 +8898,12 @@ app
       trayWorkflows = undefined
       claudeMonitor?.dispose()
       claudeMonitor = undefined
+      osUpgradeCheck?.dispose()
+      osUpgradeCheck = undefined
+      relaunchClaudeDesktopProtected = undefined
+      void httpRedirectBridge?.dispose()
+      httpRedirectBridge = undefined
+      httpRedirectReady = undefined
       shellWorkflow.dispose()
       geometryHost.dispose()
       floatingGeometryHost.dispose()
@@ -8991,6 +9116,8 @@ app
     })
     app.on('quit', () => {
       claudeMonitor?.dispose()
+      osUpgradeCheck?.dispose()
+      void httpRedirectBridge?.dispose()
       automaticUninstall.stop()
     })
     // Register before loading: the renderer may send ready before loadFile resolves.
@@ -9003,6 +9130,8 @@ app
     await shellInitialization
     if (!automaticUninstallRequested) {
       claudeMonitor?.start()
+      void osUpgradeCheck?.runOnStartup()
+      void ensureHttpRedirectLoaded()
       void terminalCLI?.start()
     }
   })

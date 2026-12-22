@@ -2,7 +2,7 @@
   <img src="site/assets/app-icon.png" width="96" alt="Relay 应用图标" />
   <h1>Relay</h1>
   <p><strong>macOS 上的代理管理与 AI 客户端网络工作区。</strong></p>
-  <p><a href="https://haiyangdeng.github.io/Relay/">产品介绍</a> · <a href="https://github.com/haiyangdeng/Relay/releases/latest">下载 V1.2.0</a> · <a href="docs/BUILD.md">源码构建</a> · <a href="https://github.com/haiyangdeng/Relay/issues">问题反馈</a> · <a href="#支持-relay">支持 Relay</a></p>
+  <p><a href="https://haiyangdeng.github.io/Relay/">产品介绍</a> · <a href="https://github.com/haiyangdeng/Relay/releases/latest">下载 V1.3.0</a> · <a href="docs/BUILD.md">源码构建</a> · <a href="https://github.com/haiyangdeng/Relay/issues">问题反馈</a> · <a href="#支持-relay">支持 Relay</a></p>
 </div>
 
 Relay 基于 Clash Party 与 Mihomo，将配置、订阅、代理组、分流规则、连接和日志集中在一个 macOS 应用中，并提供 Claude / Codex 专用代理、Claude 桌面端防直连安全启动与 Claude Code 配置工作流。
@@ -16,14 +16,14 @@ Relay 基于 Clash Party 与 Mihomo，将配置、订阅、代理组、分流规
 
 ## 下载
 
-需要 **macOS 13 或更新版本**。两种安装包均基于 V1.2.0（构建 43）同一份源码构建，首次安装使用空白配置；升级前请备份配置，从菜单完整退出 Relay 后安装。请勿将旧应用移入废纸篓，以免触发自动卸载。
+需要 **macOS 13 或更新版本**。两种安装包均基于 V1.3.0（构建 46）同一份源码构建，首次安装使用空白配置；升级前请备份配置，从菜单完整退出 Relay 后安装。请勿将旧应用移入废纸篓，以免触发自动卸载。
 
-| Mac 类型                    | 构建 | 验证情况                                                                                              | 安装包                                                                                                                          |
-| --------------------------- | ---- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Apple Silicon（M 系列芯片） | 43   | 已同源编译、签名并解包核对业务代码、双架构内核与辅助组件一致性；Apple Silicon 真机升级与界面待复测    | [下载 Apple Silicon 安装包](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.43/Relay-1.2.0-macOS-arm64.pkg) |
-| Intel                       | 43   | macOS 26.6.2 原生真机验证覆盖升级、图形界面与系统代理冲突修复；原生自测（143 项系统代理自测）全部通过 | [下载 Intel 安装包](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.43/Relay-1.2.0-macOS-x64.pkg)           |
+| Mac 类型                    | 构建 | 验证情况                                                                                                              | 安装包                                                                                                                 |
+| --------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Apple Silicon（M 系列芯片） | 46   | macOS 27.3.1 真机验证覆盖升级、Edge 6 项强制策略、8 秒后台监控、Darwin 27 监听校验（13/13）与独立只读复核             | [下载 Apple Silicon 安装包](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0/Relay-1.3.0-macOS-arm64.pkg) |
+| Intel                       | 46   | 已同源编译、签名并独立拆包核对逐字节一致性，并通过 Rosetta `x86_64` 原生自测（含 Darwin 27 监听校验）；真机界面待复测 | [下载 Intel 安装包](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0/Relay-1.3.0-macOS-x64.pkg)           |
 
-安装管理员组件需要 macOS 授权。应用采用 ad-hoc 签名，安装包未签名，未经 Apple 公证。[发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.2.0-build.43) · [SHA256SUMS](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.43/SHA256SUMS) · [统一对应源码](https://github.com/haiyangdeng/Relay/releases/download/v1.2.0-build.43/Relay-1.2.0.43-source.tar.gz)
+安装管理员组件需要 macOS 授权。应用采用 ad-hoc 签名，安装包未签名，未经 Apple 公证。[发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.3.0) · [SHA256SUMS](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0/SHA256SUMS) · [统一对应源码](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0/Relay-1.3.0.46-source.tar.gz)
 
 ## 功能
 
@@ -42,9 +42,9 @@ Relay 基于 Clash Party 与 Mihomo，将配置、订阅、代理组、分流规
 
 ## 使用范围
 
-Relay 的专用代理处理实际进入该入口的流量。**V1.2.0 未启用系统级 Guard 过滤扩展**。通过 Relay「安全启动 Claude 桌面端」或「桌面登录」启动的 Claude 桌面端，以及锁定固定节点专用端口的 Claude Code，在代理断网或 Relay 退出时会保持断网不直连，但从 Dock / 访达直接打开的未保护进程、客户端主动忽略代理或命中 `NO_PROXY` 例外时，不在该保护范围内。
+Relay 的专用代理处理实际进入该入口的流量。**V1.3.0 未启用系统级 Guard 过滤扩展**。通过 Relay「安全启动 Claude 桌面端」或「桌面登录」启动的 Claude 桌面端，以及锁定固定节点专用端口的 Claude Code，在代理断网或 Relay 退出时会保持断网不直连，但从 Dock / 访达直接打开的未保护进程、客户端主动忽略代理或命中 `NO_PROXY` 例外时，不在该保护范围内。
 
-V1.2.0 的 Apple Silicon 与 Intel 安装包均集成 TUN。系统代理和 TUN 可分别开启。关闭 TUN 后，Relay 恢复此前的系统代理状态。
+V1.3.0 的 Apple Silicon 与 Intel 安装包均集成 TUN。系统代理和 TUN 可分别开启。关闭 TUN 后，Relay 恢复此前的系统代理状态。
 
 与其他代理软件交替使用时，应错开监听端口，并让一个软件管理系统代理或 TUN 路由。客户端配置不会因为同时打开两个软件而自动切换。更多说明见 [使用与保护范围](docs/USAGE.md)。
 
