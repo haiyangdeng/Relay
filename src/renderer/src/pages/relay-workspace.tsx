@@ -77,7 +77,11 @@ import {
   RelayPreferencesPanel,
   mergeLoadedPreferences
 } from '@renderer/components/relay/preferences-panel'
-import type { ClaudeProtectionAlertState } from '../../../shared/relay/ai-clients'
+import {
+  RELAY_CLAUDE_AUTO_RECOVER_EVENT_CHANNEL,
+  type ClaudeAutoRecoverState,
+  type ClaudeProtectionAlertState
+} from '../../../shared/relay/ai-clients'
 import {
   RELAY_OS_UPGRADE_EVENT_CHANNEL,
   type OsUpgradeRecheckReport
@@ -257,6 +261,8 @@ export default function RelayWorkspace(): React.JSX.Element {
   const [claudeAlert, setClaudeAlert] = useState<ClaudeProtectionAlertState | null>(null)
   const [claudeAlertBusy, setClaudeAlertBusy] = useState(false)
   const [claudeAlertNotice, setClaudeAlertNotice] = useState('')
+  const [claudeAutoRecoverBusy, setClaudeAutoRecoverBusy] = useState(false)
+  const claudeAutoRecoverSequence = useRef(0)
   const [osUpgradeReport, setOsUpgradeReport] = useState<OsUpgradeRecheckReport | null>(null)
   const [osUpgradeBusy, setOsUpgradeBusy] = useState(false)
   const [edgeReport, setEdgeReport] = useState<RelayEdgePreparation>()
@@ -605,6 +611,10 @@ export default function RelayWorkspace(): React.JSX.Element {
   }, [])
 
   const desktopAction = async (action: RelayDesktopAction): Promise<void> => {
+    if (action === 'start' && claudeAutoRecoverBusy) {
+      setDesktopSessionNotice('Relay 正在自动安全重启 Claude，请稍候完成后再开始专用登录。')
+      return
+    }
     setEdgeReport(undefined)
     ++desktopReadSequence.current
     if (action !== 'cancel') setBusy(true)
@@ -1680,6 +1690,14 @@ export default function RelayWorkspace(): React.JSX.Element {
         setClaudeAlert(payload as ClaudeProtectionAlertState)
       }
     )
+    const offClaudeAutoRecover = window.electron.ipcRenderer.on(
+      RELAY_CLAUDE_AUTO_RECOVER_EVENT_CHANNEL,
+      (_event, payload) => {
+        if (!active || !payload || typeof payload !== 'object') return
+        ++claudeAutoRecoverSequence.current
+        setClaudeAutoRecoverBusy((payload as ClaudeAutoRecoverState).inProgress === true)
+      }
+    )
     const offOsUpgrade = window.electron.ipcRenderer.on(
       RELAY_OS_UPGRADE_EVENT_CHANNEL,
       (_event, payload) => {
@@ -1689,6 +1707,20 @@ export default function RelayWorkspace(): React.JSX.Element {
         )
       }
     )
+    const autoRecoverReadSeq = ++claudeAutoRecoverSequence.current
+    void window.electron.ipcRenderer
+      .invoke('relayClaudeAutoRecoverRead')
+      .then((state) => {
+        if (
+          active &&
+          autoRecoverReadSeq === claudeAutoRecoverSequence.current &&
+          state &&
+          typeof state === 'object'
+        ) {
+          setClaudeAutoRecoverBusy((state as ClaudeAutoRecoverState).inProgress === true)
+        }
+      })
+      .catch(() => {})
     void window.electron.ipcRenderer
       .invoke('relayClaudeProtectionState')
       .then((state) => {
@@ -1708,6 +1740,7 @@ export default function RelayWorkspace(): React.JSX.Element {
     return () => {
       active = false
       offClaude()
+      offClaudeAutoRecover()
       offOsUpgrade()
     }
   }, [status?.nativeReady])
@@ -1802,7 +1835,7 @@ export default function RelayWorkspace(): React.JSX.Element {
               {claudeAlert.canRelaunch && (
                 <button
                   type="button"
-                  disabled={claudeAlertBusy || busy}
+                  disabled={claudeAlertBusy || busy || claudeAutoRecoverBusy}
                   onClick={() => void relaunchFromAlert()}
                 >
                   {claudeAlertBusy ? '安全重启中…' : '安全重启 Claude'}
@@ -2549,6 +2582,7 @@ export default function RelayWorkspace(): React.JSX.Element {
             notice={desktopSessionNotice}
             busy={busy}
             ready={status?.nativeReady === true}
+            claudeRecovering={claudeAutoRecoverBusy}
             onAction={(action) => void desktopAction(action)}
           />
         </RelayWorkspaceSection>

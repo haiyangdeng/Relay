@@ -187,6 +187,7 @@ private struct PreviewInput: Decodable {
                     httpPort: input.httpPort,
                     socksPort: input.socksPort,
                     replaceUnprotected: input.replaceUnprotected ?? false,
+                    onlyIfUnprotected: input.onlyIfUnprotected ?? false,
                     environment: env
                 )
                 print(try RelayReadOnly.encode(result))

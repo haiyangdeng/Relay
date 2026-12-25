@@ -11,6 +11,10 @@ import { RELAY_SIMPLE_CONFIGURATION_CHANNELS } from '../shared/relay/simple-conf
 import { RELAY_SIMPLE_PUBLICATION_CHANNELS } from '../shared/relay/simple-publication'
 import { RELAY_HTTP_REDIRECT_CHANNELS } from '../shared/relay/http-redirect-rewrite'
 import {
+  RELAY_CLAUDE_AUTO_RECOVER_CHANNELS,
+  RELAY_CLAUDE_AUTO_RECOVER_EVENT_CHANNEL
+} from '../shared/relay/ai-clients'
+import {
   RELAY_OS_UPGRADE_CHANNELS,
   RELAY_OS_UPGRADE_EVENT_CHANNEL
 } from '../shared/relay/os-upgrade-check'
@@ -255,6 +259,7 @@ const validInvokeChannels = [
   'relayClaudeDesktopLaunch',
   'relayClaudeDesktopRelaunch',
   'relayClaudeProtectionState',
+  ...RELAY_CLAUDE_AUTO_RECOVER_CHANNELS,
   'relayClaudeExitIpCheck',
   'relayDesktopAppsStatus',
   'relayAntigravityLaunch',
@@ -495,6 +500,7 @@ const validListenChannels = [
   'relayDataRestored',
   'relayBackupPreparationsInvalidated',
   'relayClaudeProtectionAlert',
+  RELAY_CLAUDE_AUTO_RECOVER_EVENT_CHANNEL,
   RELAY_OS_UPGRADE_EVENT_CHANNEL,
   'mihomoLogs',
   'mihomoConnections',

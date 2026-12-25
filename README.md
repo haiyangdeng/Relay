@@ -16,14 +16,14 @@ Relay 基于 Clash Party 与 Mihomo，将配置、订阅、代理组、分流规
 
 ## 下载
 
-需要 **macOS 13 或更新版本**。两种安装包均基于 V1.3.0（构建 46）同一份源码构建，首次安装使用空白配置；升级前请备份配置，从菜单完整退出 Relay 后安装。请勿将旧应用移入废纸篓，以免触发自动卸载。
+需要 **macOS 13 或更新版本**。两种安装包均基于 V1.3.0（构建 50）同一份源码构建，首次安装使用空白配置；升级前请备份配置，从菜单完整退出 Relay 后安装。请勿将旧应用移入废纸篓，以免触发自动卸载。
 
-| Mac 类型                    | 构建 | 验证情况                                                                                                              | 安装包                                                                                                                 |
-| --------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Apple Silicon（M 系列芯片） | 46   | macOS 27.3.1 真机验证覆盖升级、Edge 6 项强制策略、8 秒后台监控、Darwin 27 监听校验（13/13）与独立只读复核             | [下载 Apple Silicon 安装包](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0/Relay-1.3.0-macOS-arm64.pkg) |
-| Intel                       | 46   | 已同源编译、签名并独立拆包核对逐字节一致性，并通过 Rosetta `x86_64` 原生自测（含 Darwin 27 监听校验）；真机界面待复测 | [下载 Intel 安装包](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0/Relay-1.3.0-macOS-x64.pkg)           |
+| Mac 类型                    | 构建 | 验证情况                                                                                                                 | 安装包                                                                                                                          |
+| --------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| Apple Silicon（M 系列芯片） | 50   | macOS 27.3.1 真机完成构建 50 覆盖升级、监听归属、Claude 防直连校验（58/58）与 25 项独立离线复测                          | [下载 Apple Silicon 安装包](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0-build.50/Relay-1.3.0-macOS-arm64.pkg) |
+| Intel                       | 50   | 已同源编译、签名并独立拆包核对逐字节一致性，并通过 Rosetta `x86_64` 原生自测（含 58/58 Claude 启动校验）；真机界面待复测 | [下载 Intel 安装包](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0-build.50/Relay-1.3.0-macOS-x64.pkg)           |
 
-安装管理员组件需要 macOS 授权。应用采用 ad-hoc 签名，安装包未签名，未经 Apple 公证。[发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.3.0) · [SHA256SUMS](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0/SHA256SUMS) · [统一对应源码](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0/Relay-1.3.0.46-source.tar.gz)
+安装管理员组件需要 macOS 授权。应用采用 ad-hoc 签名，安装包未签名，未经 Apple 公证。[发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.3.0-build.50) · [SHA256SUMS](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0-build.50/SHA256SUMS) · [统一对应源码](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0-build.50/Relay-1.3.0.50-source.tar.gz)
 
 ## 功能
 

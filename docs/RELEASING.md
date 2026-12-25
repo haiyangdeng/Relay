@@ -1,6 +1,6 @@
 # Relay 发布流程
 
-公开仓库：<https://github.com/haiyangdeng/Relay>。当前正式版本为 **V1.3.0**（标签 `v1.3.0`，构建号 46；保留原 `v1.2.0-build.43`、`v1.2.0-build.42` 与 `v1.2.0` 标签与资产），Apple Silicon 与 Intel 共享统一源码与双架构产物。同一小版本再次发行时创建独立构建标签，例如 `v1.3.0-build.47`；保留原标签及资产，按架构分别记录实际构建号和对应源码。
+公开仓库：<https://github.com/haiyangdeng/Relay>。当前正式版本为 **V1.3.0**（最新构建标签 `v1.3.0-build.50`，构建号 50；保留原 `v1.3.0`、`v1.2.0-build.43`、`v1.2.0-build.42` 与 `v1.2.0` 标签与资产），Apple Silicon 与 Intel 共享统一源码与双架构产物。同一小版本再次发行时创建独立构建标签，例如 `v1.3.0-build.51`；保留原标签及资产，按架构分别记录实际构建号和对应源码。
 
 ## 对应源码与产物
 
@@ -16,7 +16,7 @@
 
 - `Relay-1.3.0-macOS-arm64.pkg`
 - `Relay-1.3.0-macOS-x64.pkg`
-- `Relay-1.3.0.46-source.tar.gz`（Apple Silicon 与 Intel 统一构建 46 源码）
+- `Relay-1.3.0.50-source.tar.gz`（Apple Silicon 与 Intel 统一构建 50 源码）
 - `SHA256SUMS`
 
 架构文件名保持稳定，因此 `/releases/latest/download/<文件名>` 在新 Release 标为 Latest 后仍能下载。各发行记录使用含标签的链接固定对应字节。

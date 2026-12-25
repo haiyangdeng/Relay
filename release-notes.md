@@ -1,36 +1,34 @@
-# Relay V1.3.0（构建 46）
+# Relay V1.3.0（构建 50）
 
-2026 年 12 月 22 日 · 构建 46 · 适用于 macOS 13 或更高版本
+2026 年 12 月 25 日 · 构建 50 · 适用于 macOS 13 或更高版本
 
 ## 这次更新了什么
 
-- **适配 macOS 27（Darwin 27）内核 TCP 监听归属校验**：
-  - `RelayChildListenerVerifier` 与 `RelayTunOwnedChild` 的 `net.inet.tcp.pcblist_n` Darwin 版本 allowlist 扩展至 `22–27`，保留逐字段 TLV 长度强校验，并同步重建双架构通用 `RelayTunHelper` / `RelayTunClient` / `RelayTunUninstall`、`RelayNative` 与 `RelayBrowser.app`。
-- **增强 Claude 防直连后台审计与托盘常驻状态**：
-  - 移除桌面登录运行/待处理期间暂停 `claudeMonitor` 的逻辑，避免登录窗口期出现 8 秒审计盲区。
-  - 托盘常驻显示 Claude 保护异常状态（红色警示图标、`⚠️` 标记、悬停摘要、菜单顶部异常说明与一键「安全重启 Claude（恢复防直连）」入口），恢复正常后自动还原。
-- **新增系统升级后自动本地只读环境复检（零外网请求）**：
-  - 在本机私有状态目录记录 `macOS` 与 `Darwin` 版本（权限 `0600`）；后续跨版本升级 macOS 后自动核验内核监听校验兼容性、Edge 强制代理与 `QuicAllowed`/`BuiltInDnsClientEnabled` 加固项完整性，以及 Claude 保护监控状态。
-  - 精准过滤原生 Edge 检测固定返回的 4 条通用说明（避免 6 项策略已完整生效时误报警告，同时保留缺失加固项告警与强制启用冲突报错）；Claude 复检严格 fail-closed 并复用进行中的实时检查（未取得新鲜结果时明确显示「待确认」，不再误报正常）。
-- **新增通用「内网 HTTP 登录 302 跳转改写」白名单桥接与 Edge 导入提示**：
-  - 在「桌面登录」新增默认关闭、仅存本机私有配置的明文 `http://` 白名单重定向改写（仅改写命中前缀且 `GET` + `Accept: text/html` + 导航请求的 `301/302/303/307/308` 为 `200` 页面跳转并完整保留 `Set-Cookie`，自动对接 Antigravity「代理启动」）；所有 HTTPS（`CONNECT`）与非命中 HTTP 请求全透明透传，无需安装任何证书，不影响 Claude 专用监听（17890/17891）。
-  - 在「桌面登录」Edge 描述文件指引中补充 macOS 15+/26/27 手动点系统设置左下角「`+`」导入 `Claude-Edge-Network.mobileconfig` 的操作提示。
+- **新增「未受保护启动时自动安全重启 Claude」（默认关闭，按需开启）**：
+  - 解决 Claude 桌面端夜间静默自动更新自重启或误从 Dock / Finder 裸启后脱离 Relay 专用代理锁定的问题；开关位于「桌面登录 → 应用启动」，配置保存在本机私有 `<stateRoot>/claude-auto-recover.json`（权限 `0600`）。
+  - 仅在后台 8 秒轮询连续 2 轮确认 Claude 处于 `unprotected` 且 AI 专用监听在线时触发，只读状态查询（`relayClaudeProtectionState`）与系统升级复检（`relayOsUpgradeRecheck`）绝不触发自动重启；绝不干扰已受保护进程因 MCP / 子进程触发的直连告警。
+  - 主进程共享启动协调器叠加 Swift 原生 `onlyIfUnprotected` 守卫，实现手动启动、手动/托盘安全重启、自动恢复与「桌面登录」下方「开始专用登录…」全路径互斥（保留「完成 / 取消 / 确认恢复」恢复通道）；准备或复核阶段若用户退出 Claude、开始登录、进程已恢复保护或关闭开关，直接中止而不误启。
+  - 全程仅发送正常退出指令（绝不强杀），内置 60 秒冷却与连续失败 2 次自动暂停；Swift 启动回执新增可选 `preLaunchSocketAudit`，重启前或启动阶段观察到的短暂外网直连会完整保留在通知与历史记录中，并精准区分「已确认外网直连」「连接审计未完成」与「普通启动失败」。
+- **加固前端状态展示与防抖隔离**：
+  - 「应用启动」面板独立拉取应用状态与自动恢复开关（`Promise.allSettled`），单侧失败不丢弃另一侧有效状态；开关未知或读取失败时自动禁用并提示重试。
+  - 引入单调刷新序号，防止滞后的旧 IPC 查询回包覆盖实时推送的「正在自动安全重启」状态；同时存在更早成功与更新失败时按时间优先展示失败原因。
+- **继承构建 46 的全部能力**：包括 macOS 27（Darwin 27）内核 TCP 监听归属校验、托盘常驻 Claude 保护异常状态、系统升级本地只读复检、通用「内网 HTTP 登录 302 跳转改写」白名单桥接与 Edge 描述文件导入指引。
 
 ## 下载与升级
 
-| Mac 芯片      | 安装包                                                                                                  | SHA-256                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Apple Silicon | [下载 arm64](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0/Relay-1.3.0-macOS-arm64.pkg) | `1d4a862b899e44ddc118828ee8e835875c16eb1ee6b20775a9668205627c03c3` |
-| Intel         | [下载 x64](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0/Relay-1.3.0-macOS-x64.pkg)     | `a54b839ff863a18f7734d0c67c9fb74af2fe906da51534a7e798d5d19c08c0e3` |
+| Mac 芯片      | 安装包                                                                                                           | SHA-256                                                            |
+| ------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Apple Silicon | [下载 arm64](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0-build.50/Relay-1.3.0-macOS-arm64.pkg) | `dea984c7d4a744cffbf3e3a7a1e5df04565efae2ef7dcf610f6963bf2d79bcb3` |
+| Intel         | [下载 x64](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0-build.50/Relay-1.3.0-macOS-x64.pkg)     | `62729e8d2fd9b5543f417d328271a14a3a4a29152f636f283af659c5e583069d` |
 
-[对应源码](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0/Relay-1.3.0.46-source.tar.gz) · [SHA256SUMS](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0/SHA256SUMS) · [产品介绍](https://haiyangdeng.github.io/Relay/) · [历史版本](https://github.com/haiyangdeng/Relay/releases)
+[对应源码](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0-build.50/Relay-1.3.0.50-source.tar.gz) · [SHA256SUMS](https://github.com/haiyangdeng/Relay/releases/download/v1.3.0-build.50/SHA256SUMS) · [产品介绍](https://haiyangdeng.github.io/Relay/) · [历史版本](https://github.com/haiyangdeng/Relay/releases)
 
-升级前请备份配置并从菜单退出 Relay，关闭窗口后程序仍可能在后台运行。选择与 Mac 芯片匹配的安装包，核对 SHA-256 后安装。请勿将旧应用拖入废纸篓，这会触发自动卸载和专属数据清理。
+升级前请备份配置，先关闭系统代理并从菜单退出 Relay（关闭窗口后程序仍可能在后台运行）。选择与 Mac 芯片匹配的安装包，核对 SHA-256 后安装。请勿将旧应用拖入废纸篓，这会触发自动卸载和专属数据清理。
 
 两个安装包均包含系统代理、TUN 和自动卸载组件，安装需要管理员授权。应用采用 ad-hoc 签名，安装包未签名，未经 Apple 公证。
 
 ## 已验证的范围
 
-- **Apple Silicon（`arm64`，macOS 27.3.1 / Darwin 27.3.0 原生真机）**：已完成覆盖升级、Edge 6 项强制策略（含 `QuicAllowed=false` 与 `BuiltInDnsClientEnabled=false`）核验、8 秒后台监控观察与独立只读复核；随包 `RelayNative --self-test` 通过 13/13 内核 TCP 监听归属校验与 53/53 Claude 防直连启动校验。
-- **自动化回归与双架构校验**：`format:check`、`typecheck`、ESLint、460 项 Vitest 回归测试、`test_public_build.py`（9/9）与公开源码隐私扫描（1,886 个文件 0 命中）全部通过；`arm64` 与 `x64` 两份 `.pkg` 独立拆包验证签名、`verify-bundled-tun-admission.cjs`、`app.asar` / `RelayNative` / `RelayTunClient` 逐字节一致，且 `x86_64` 在 Rosetta 下通过随包 `RelayNative --self-test`。
-- **未覆盖范围**：本轮未在 Intel 真机上验收图形界面，也未重新执行真实 TUN 接管实测（历史 TUN 实测见 [V1.1.0 发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.1.0)）；本版本未启用系统级 Guard 过滤扩展，且不做后台静默外网探测。
+- **Apple Silicon（`arm64`，macOS 27.3.1 / Darwin 27.3.0 原生真机）**：已完成构建 50 覆盖升级与运行核验（`7890` / `17890` / `17891` 监听归属、系统代理恢复基线、`~/.claude/settings.json` 防直连配置），随包 `RelayNative --self-test` 通过 58/58 Claude 防直连启动校验、22/22 Antigravity 启动校验与 13/13 内核 TCP 监听归属校验。
+- **自动化回归、独立离线复测与双架构校验**：`format:check`、`lint:check`、`typecheck`、472 项相关 Vitest 回归测试、`test_public_build.py`（9/9）与公开源码隐私扫描（1,886 个文件 0 命中）全部通过；多轮独立离线断网复测累计通过 25 项（含只读复检隔离、手动/自动/桌面登录互斥、准备期关闭开关取消、短暂直连与审计未完成区分、前端独立读取与过期回包防护）；`arm64` 与 `x64` 两份 `.pkg` 均完成签名、`verify-bundled-tun-admission.cjs` 与 `app.asar` / `RelayNative` 逐字节一致性核验，且 `x86_64` 在 Rosetta 下通过随包 `RelayNative --self-test`（含 58/58 Claude 防直连启动校验）。
+- **未覆盖范围**：本轮未在 Intel 真机上验收图形界面，未实机触发真实夜间 Claude 自动更新自重启，也未重新执行真实 TUN 接管实测（历史 TUN 实测见 [V1.1.0 发行说明](https://github.com/haiyangdeng/Relay/releases/tag/v1.1.0)）；本版本未启用系统级 Guard 过滤扩展，且不做后台静默外网探测。

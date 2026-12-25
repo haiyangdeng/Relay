@@ -13,6 +13,7 @@ struct RelayClaudeLaunchInput: Decodable {
     let httpPort: Int
     let socksPort: Int?
     let replaceUnprotected: Bool?
+    let onlyIfUnprotected: Bool?
 }
 
 struct RelayClaudeSocketAudit: Encodable, Equatable {
@@ -68,6 +69,19 @@ struct RelayClaudeLaunchResult: Encodable, Equatable {
     let socksPort: Int?
     let arguments: [String]
     let warnings: [String]
+    let preLaunchSocketAudit: RelayClaudeSocketAudit?
+
+    init(status: String, proxyServer: String, httpPort: Int, socksPort: Int?,
+         arguments: [String], warnings: [String],
+         preLaunchSocketAudit: RelayClaudeSocketAudit? = nil) {
+        self.status = status
+        self.proxyServer = proxyServer
+        self.httpPort = httpPort
+        self.socksPort = socksPort
+        self.arguments = arguments
+        self.warnings = warnings
+        self.preLaunchSocketAudit = preLaunchSocketAudit
+    }
 }
 
 struct RelayClaudeProcess: Equatable {
@@ -665,6 +679,7 @@ enum RelayClaudeLauncher {
 
     static func launch(home: URL, httpPort: Int, socksPort: Int?,
                        replaceUnprotected: Bool = false,
+                       onlyIfUnprotected: Bool = false,
                        environment: RelayClaudeEnvironment) async throws -> RelayClaudeLaunchResult {
         let server = try proxyServer(httpPort: httpPort, socksPort: socksPort)
         let args = try arguments(httpPort: httpPort, socksPort: socksPort)
@@ -672,6 +687,29 @@ enum RelayClaudeLauncher {
         let current = inspect(home: home, expectedHttpPort: httpPort, expectedSocksPort: socksPort, environment: environment)
         guard current.installed else {
             throw AssistantError("未找到身份匹配的 Claude 桌面应用（/Applications/Claude.app）。")
+        }
+
+        let preLaunchAudit: RelayClaudeSocketAudit? =
+            current.desktopState == "closed" ? nil : current.socketAudit
+        let preLaunchLeakNote: String = {
+            guard current.socketAudit.hasDirectExternal else { return "" }
+            var parts: [String] = []
+            if current.socketAudit.directExternalTcp > 0 { parts.append("TCP \(current.socketAudit.directExternalTcp) 条") }
+            if current.socketAudit.directExternalUdp > 0 { parts.append("UDP \(current.socketAudit.directExternalUdp) 条") }
+            if current.socketAudit.directExternalIpv6 > 0 { parts.append("其中 IPv6 \(current.socketAudit.directExternalIpv6) 条") }
+            return "（重启前发现外网直连：\(parts.joined(separator: "，"))）"
+        }()
+
+        if onlyIfUnprotected && current.desktopState != "unprotected" {
+            return RelayClaudeLaunchResult(
+                status: "skipped",
+                proxyServer: current.runningProxyServer ?? server,
+                httpPort: httpPort,
+                socksPort: socksPort,
+                arguments: args,
+                warnings: ["Claude 当前已非未受保护运行状态，已取消自动安全重启。"],
+                preLaunchSocketAudit: preLaunchAudit
+            )
         }
 
         var didTerminate = false
@@ -731,7 +769,7 @@ enum RelayClaudeLauncher {
                 try? await Task.sleep(nanoseconds: environment.pollIntervalNanoseconds)
             }
             guard exited else {
-                throw AssistantError("Claude 未在 5 秒内完成退出（可能有未保存内容或弹窗），请手动按 ⌘Q 退出后重试。")
+                throw AssistantError("Claude 未在 5 秒内完成退出（可能有未保存内容或弹窗），请手动按 ⌘Q 退出后重试。\(preLaunchLeakNote)")
             }
         }
 
@@ -755,9 +793,9 @@ enum RelayClaudeLauncher {
         }
         guard verified else {
             if let lastStarted, lastStarted.matchesExpectedProxy && (!lastStarted.socketAudit.inspected || lastStarted.socketAudit.processCount <= 0) {
-                throw AssistantError("启动后未能完成 Claude 进程树实时连接审计，未确认零外网直连，请核查权限并刷新状态。")
+                throw AssistantError("启动后未能完成 Claude 进程树实时连接审计，未确认零外网直连，请核查权限并刷新状态。\(preLaunchLeakNote)")
             }
-            throw AssistantError("启动后未能确认 Claude 使用防直连专用代理，请刷新状态核查。")
+            throw AssistantError("启动后未能确认 Claude 使用防直连专用代理，请刷新状态核查。\(preLaunchLeakNote)")
         }
         return RelayClaudeLaunchResult(
             status: didTerminate ? "relaunched" : "launched",
@@ -770,7 +808,8 @@ enum RelayClaudeLauncher {
                     ? "已正常退出旧实例并以防直连模式重启 Claude（强制 \(server) 远端解析，禁用 QUIC 与非代理 WebRTC）。"
                     : "已以防直连模式启动 Claude 桌面端（强制 \(server) 远端解析，禁用 QUIC 与非代理 WebRTC）。",
                 "代理断网或 Relay 退出时，此窗口将保持断网状态，不会回退到本地直连。"
-            ]
+            ],
+            preLaunchSocketAudit: preLaunchAudit
         )
     }
 }

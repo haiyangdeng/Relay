@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { IoRefreshOutline } from 'react-icons/io5'
 import {
   hasDirectExternalSocket,
+  RELAY_CLAUDE_AUTO_RECOVER_EVENT_CHANNEL,
+  type ClaudeAutoRecoverState,
   type ClaudeDesktopLaunchResult,
   type ClaudeExitIpResult
 } from '../../../../shared/relay/ai-clients'
@@ -140,6 +142,70 @@ function loginPresentation(state?: RelayDesktopState):
   return undefined
 }
 
+function formatAutoRecoverTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+export interface DesktopAppsPanelFetchResult {
+  apps: RelayDesktopAppsStatus | undefined
+  readFailed: boolean
+  autoRecover: ClaudeAutoRecoverState | undefined
+  autoRecoverReadFailed: boolean
+}
+
+export function createDesktopAppsRefreshTracker() {
+  let appsSequence = 0
+  let autoRecoverSequence = 0
+  return {
+    beginRefresh(): { appsToken: number; recoverToken: number } {
+      return { appsToken: ++appsSequence, recoverToken: ++autoRecoverSequence }
+    },
+    invalidateAll(): void {
+      ++appsSequence
+      ++autoRecoverSequence
+    },
+    markAutoRecoverUpdated(): number {
+      return ++autoRecoverSequence
+    },
+    isAppsCurrent(token: number): boolean {
+      return token === appsSequence
+    },
+    isAutoRecoverCurrent(token: number): boolean {
+      return token === autoRecoverSequence
+    }
+  }
+}
+
+export function isAutoRecoverFailureNewer(state?: ClaudeAutoRecoverState): boolean {
+  if (!state?.lastFailureReason) return false
+  if (!state.lastRecoveredAt) return true
+  if (!state.lastFailureAt) return true
+  const failMs = Date.parse(state.lastFailureAt)
+  const recoverMs = Date.parse(state.lastRecoveredAt)
+  if (Number.isNaN(failMs) || Number.isNaN(recoverMs)) {
+    return state.lastFailureAt >= state.lastRecoveredAt
+  }
+  return failMs >= recoverMs
+}
+
+export async function fetchDesktopAppsPanelState(
+  invoke: (channel: string) => Promise<unknown>
+): Promise<DesktopAppsPanelFetchResult> {
+  const [appsResult, recoverResult] = await Promise.allSettled([
+    invoke('relayDesktopAppsStatus') as Promise<RelayDesktopAppsStatus>,
+    invoke('relayClaudeAutoRecoverRead') as Promise<ClaudeAutoRecoverState>
+  ])
+  return {
+    apps: appsResult.status === 'fulfilled' ? appsResult.value : undefined,
+    readFailed: appsResult.status === 'rejected',
+    autoRecover: recoverResult.status === 'fulfilled' ? recoverResult.value : undefined,
+    autoRecoverReadFailed: recoverResult.status === 'rejected'
+  }
+}
+
 export function RelayDesktopAppsPanel({
   active,
   ready,
@@ -147,6 +213,8 @@ export function RelayDesktopAppsPanel({
   desktopState,
   refreshKey,
   initialApps,
+  initialAutoRecover,
+  initialAutoRecoverReadFailed,
   onDesktopAction
 }: {
   active: boolean
@@ -155,42 +223,50 @@ export function RelayDesktopAppsPanel({
   desktopState?: RelayDesktopState
   refreshKey?: string
   initialApps?: RelayDesktopAppsStatus
+  initialAutoRecover?: ClaudeAutoRecoverState
+  initialAutoRecoverReadFailed?: boolean
   onDesktopAction(action: RelayDesktopAction): void
 }): React.JSX.Element {
   const [apps, setApps] = useState(initialApps)
+  const [autoRecover, setAutoRecover] = useState<ClaudeAutoRecoverState | undefined>(
+    initialAutoRecover
+  )
+  const [autoRecoverReadFailed, setAutoRecoverReadFailed] = useState(
+    initialAutoRecoverReadFailed === true
+  )
+  const [savingAutoRecover, setSavingAutoRecover] = useState(false)
   const [loading, setLoading] = useState(false)
   const [readFailed, setReadFailed] = useState(false)
   const [launching, setLaunching] = useState<AppId | null>(null)
   const [checkingExitIp, setCheckingExitIp] = useState(false)
   const [exitIp, setExitIp] = useState<ClaudeExitIpResult>()
   const [notice, setNotice] = useState('')
-  const readSequence = useRef(0)
+  const refreshTracker = useRef(createDesktopAppsRefreshTracker())
 
   const refresh = useCallback(async (): Promise<void> => {
     if (!ready || !active) return
-    const sequence = ++readSequence.current
+    const { appsToken, recoverToken } = refreshTracker.current.beginRefresh()
     setLoading(true)
     try {
-      const result = (await window.electron.ipcRenderer.invoke(
-        'relayDesktopAppsStatus'
-      )) as RelayDesktopAppsStatus
-      if (sequence !== readSequence.current) return
-      setApps(result)
-      if (result.claudeProxyLive !== true) setExitIp(undefined)
-      setReadFailed(false)
-    } catch {
-      if (sequence !== readSequence.current) return
-      setApps(undefined)
-      setExitIp(undefined)
-      setReadFailed(true)
+      const fetched = await fetchDesktopAppsPanelState((channel) =>
+        window.electron.ipcRenderer.invoke(channel)
+      )
+      if (!refreshTracker.current.isAppsCurrent(appsToken)) return
+      setApps(fetched.apps)
+      if (fetched.apps?.claudeProxyLive !== true) setExitIp(undefined)
+      setReadFailed(fetched.readFailed)
+      if (refreshTracker.current.isAutoRecoverCurrent(recoverToken)) {
+        setAutoRecover(fetched.autoRecover)
+        setAutoRecoverReadFailed(fetched.autoRecoverReadFailed)
+      }
     } finally {
-      if (sequence === readSequence.current) setLoading(false)
+      if (refreshTracker.current.isAppsCurrent(appsToken)) setLoading(false)
     }
   }, [active, ready])
 
   useEffect(() => {
     if (!active || !ready) {
-      ++readSequence.current
+      refreshTracker.current.invalidateAll()
       return
     }
     void refresh()
@@ -198,14 +274,72 @@ export function RelayDesktopAppsPanel({
       setNotice('')
       void refresh()
     }
+    const onAutoRecoverUpdated = (_event: unknown, next: unknown): void => {
+      if (next && typeof next === 'object') {
+        const state = next as ClaudeAutoRecoverState
+        refreshTracker.current.markAutoRecoverUpdated()
+        setAutoRecover(state)
+        setAutoRecoverReadFailed(false)
+        if (!state.inProgress) void refresh()
+      }
+    }
     window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
+    const unsubscribe = window.electron?.ipcRenderer?.on?.(
+      RELAY_CLAUDE_AUTO_RECOVER_EVENT_CHANNEL,
+      onAutoRecoverUpdated
+    )
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      if (typeof unsubscribe === 'function') {
+        unsubscribe()
+      } else {
+        window.electron?.ipcRenderer?.removeListener?.(
+          RELAY_CLAUDE_AUTO_RECOVER_EVENT_CHANNEL,
+          onAutoRecoverUpdated
+        )
+      }
+    }
   }, [active, ready, refreshKey, refresh])
+
+  const autoRecoverBusy = autoRecover?.inProgress === true
+
+  const toggleAutoRecover = async (enabled: boolean): Promise<void> => {
+    if (savingAutoRecover || !ready || autoRecoverReadFailed || !autoRecover) return
+    setSavingAutoRecover(true)
+    setNotice('')
+    const token = refreshTracker.current.markAutoRecoverUpdated()
+    try {
+      const next = (await window.electron.ipcRenderer.invoke('relayClaudeAutoRecoverSet', {
+        enabled
+      })) as ClaudeAutoRecoverState
+      if (refreshTracker.current.isAutoRecoverCurrent(token)) {
+        setAutoRecover(next)
+        setAutoRecoverReadFailed(false)
+      }
+      setNotice(
+        next.enabled
+          ? '已开启：检测到 Claude 自动更新自重启或裸启且专用监听在线时，将自动优雅重启恢复防直连保护。'
+          : '已关闭 Claude 未受保护时自动安全重启；后续仅告警提示并由你手动点击重启。'
+      )
+    } catch (error) {
+      const detail =
+        error instanceof Error
+          ? error.message.replace(
+              /^Error invoking remote method 'relayClaudeAutoRecoverSet': (?:Error: )?/,
+              ''
+            )
+          : ''
+      setNotice(detail || '保存 Claude 自动安全重启设置失败。')
+    } finally {
+      setSavingAutoRecover(false)
+    }
+  }
 
   const launch = async (id: AppId, relaunch = false): Promise<void> => {
     const presentation = appPresentation(id, apps)
     const allowed = relaunch ? id === 'claude' && presentation.canRelaunch : presentation.available
-    if (launching || busy || loading || !ready || !allowed) return
+    if (launching || busy || loading || !ready || !allowed || (id === 'claude' && autoRecoverBusy))
+      return
     setLaunching(id)
     setNotice('')
     try {
@@ -222,7 +356,9 @@ export function RelayDesktopAppsPanel({
           ? '已切换到'
           : result.status === 'relaunched'
             ? '已安全重启'
-            : '已启动'
+            : result.status === 'skipped'
+              ? '已跳过重启'
+              : '已启动'
       setNotice(
         result.warnings.join(' ') || `${action} ${apps?.[id].appName}（${result.proxyServer}）。`
       )
@@ -277,6 +413,23 @@ export function RelayDesktopAppsPanel({
 
   const login = loginPresentation(desktopState)
   const locked = !ready || busy || !!launching
+  const autoRecoverHasNewerFailure =
+    !!autoRecover && !autoRecover.inProgress && isAutoRecoverFailureNewer(autoRecover)
+  const autoRecoverMeta = autoRecoverReadFailed
+    ? '未能读取自动恢复开关状态，当前状态未知，请点击「刷新」重试。'
+    : !autoRecover
+      ? '自动恢复开关状态待读取…'
+      : autoRecover.inProgress
+        ? '正在自动安全重启 Claude…'
+        : autoRecover.pausedByFailures
+          ? `自动恢复已暂停：${autoRecover.lastFailureReason ?? '请手动点击安全重启'}`
+          : autoRecoverHasNewerFailure
+            ? `上次自动恢复失败：${autoRecover.lastFailureReason}${autoRecover.lastRecoveredAt ? `（更早恢复：${formatAutoRecoverTime(autoRecover.lastRecoveredAt)}）` : ''}`
+            : autoRecover.lastRecoveredAt
+              ? `最近自动恢复：${formatAutoRecoverTime(autoRecover.lastRecoveredAt)}${autoRecover.lastRecoveredProxy ? ` · ${autoRecover.lastRecoveredProxy}` : ''}${autoRecover.lastRecoveredLeakSummary ? `（恢复前曾发现外网直连：${autoRecover.lastRecoveredLeakSummary}）` : ''}`
+              : autoRecover.lastFailureReason
+                ? `上次自动恢复失败：${autoRecover.lastFailureReason}`
+                : ''
   return (
     <section className="relay-panel relay-desktop-apps" aria-label="桌面应用快捷启动">
       <div className="relay-desktop-apps-header">
@@ -315,6 +468,7 @@ export function RelayDesktopAppsPanel({
             ? apps?.claude.desktopState === 'protected'
             : apps?.antigravity.appState === 'protected'
           const detail = session?.detail ?? (readFailed ? '状态未知' : status.detail)
+          const cardLocked = locked || (isClaude && autoRecoverBusy)
           return (
             <div className="relay-app-card" key={id} role="group" aria-label={name}>
               <div className="relay-app-summary">
@@ -352,7 +506,7 @@ export function RelayDesktopAppsPanel({
                   <button
                     type="button"
                     className={session ? 'is-primary' : undefined}
-                    disabled={locked || session?.disabled || (!session && loading)}
+                    disabled={cardLocked || session?.disabled || (!session && loading)}
                     title={session ? undefined : '登录期间会临时将 Edge 设为默认浏览器'}
                     onClick={() => onDesktopAction(session?.action ?? 'start')}
                   >
@@ -363,7 +517,7 @@ export function RelayDesktopAppsPanel({
                   <button
                     type="button"
                     className="is-primary"
-                    disabled={locked || loading}
+                    disabled={cardLocked || loading}
                     onClick={() => void launch(id, true)}
                   >
                     {launching === id ? '重启中…' : '安全重启'}
@@ -373,7 +527,7 @@ export function RelayDesktopAppsPanel({
                   <button
                     type="button"
                     className="is-primary"
-                    disabled={locked || loading || !status.available}
+                    disabled={cardLocked || loading || !status.available}
                     onClick={() => void launch(id, false)}
                   >
                     {launching === id
@@ -387,6 +541,33 @@ export function RelayDesktopAppsPanel({
             </div>
           )
         })}
+      </div>
+      <div
+        className={`relay-auto-recover-bar ${autoRecover?.pausedByFailures || autoRecoverReadFailed || autoRecoverHasNewerFailure ? 'is-warn' : ''}`}
+      >
+        <label className="relay-auto-recover-toggle">
+          <input
+            type="checkbox"
+            checked={autoRecover?.enabled === true}
+            disabled={!ready || savingAutoRecover || autoRecoverReadFailed || !autoRecover}
+            onChange={(event) => void toggleAutoRecover(event.target.checked)}
+          />
+          <div>
+            <strong>未受保护启动时自动安全重启 Claude</strong>
+            <span>
+              检测到 Claude 夜间静默自动更新自重启或裸启且 AI
+              专用监听在线时，短暂确认后自动优雅重启并重新锁定专用代理（不干扰运行中进程树直连告警）
+            </span>
+          </div>
+        </label>
+        {autoRecoverMeta && (
+          <div
+            className="relay-auto-recover-meta"
+            role={autoRecoverReadFailed ? 'alert' : 'status'}
+          >
+            {autoRecoverMeta}
+          </div>
+        )}
       </div>
       {exitIp && (
         <div

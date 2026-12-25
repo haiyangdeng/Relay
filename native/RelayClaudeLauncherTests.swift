@@ -206,6 +206,62 @@ func runRelayClaudeLauncherSelfTests() async -> Int32 {
         let relaunched = try await RelayClaudeLauncher.launch(home: home, httpPort: 17891, socksPort: 17890, replaceUnprotected: true, environment: mockEnv)
         check(relaunched.status == "relaunched" && terminated == 1, "gracefully terminates and relaunches unprotected Claude")
 
+        // onlyIfUnprotected guard skips closed and protected processes without launching or terminating
+        let terminatedBeforeSkip = terminated
+        let activatedBeforeSkip = activated
+        var launchCallsBeforeSkip = 0
+        var skipEnv = mockEnv
+        skipEnv.launchApp = { a, e in
+            launchCallsBeforeSkip += 1
+            try await mockEnv.launchApp(a, e)
+        }
+        processes = []
+        let skippedClosed = try await RelayClaudeLauncher.launch(
+            home: home, httpPort: 17891, socksPort: 17890,
+            replaceUnprotected: true, onlyIfUnprotected: true, environment: skipEnv
+        )
+        check(skippedClosed.status == "skipped" && launchCallsBeforeSkip == 0 && terminated == terminatedBeforeSkip && activated == activatedBeforeSkip,
+              "onlyIfUnprotected skips closed Claude without launching")
+
+        processes = [RelayClaudeProcess(pid: 503, executablePath: "/Applications/Claude.app/Contents/MacOS/Claude", arguments: ["/Applications/Claude.app/Contents/MacOS/Claude"] + args)]
+        let skippedProtected = try await RelayClaudeLauncher.launch(
+            home: home, httpPort: 17891, socksPort: 17890,
+            replaceUnprotected: true, onlyIfUnprotected: true, environment: skipEnv
+        )
+        check(skippedProtected.status == "skipped" && launchCallsBeforeSkip == 0 && terminated == terminatedBeforeSkip && activated == activatedBeforeSkip,
+              "onlyIfUnprotected skips already-protected Claude without terminating or activating")
+
+        processes = [RelayClaudeProcess(pid: 504, executablePath: "/Applications/Claude.app/Contents/MacOS/Claude", arguments: ["/Applications/Claude.app/Contents/MacOS/Claude"])]
+        let guardedRelaunched = try await RelayClaudeLauncher.launch(
+            home: home, httpPort: 17891, socksPort: 17890,
+            replaceUnprotected: true, onlyIfUnprotected: true, environment: skipEnv
+        )
+        check(guardedRelaunched.status == "relaunched" && launchCallsBeforeSkip == 1 && terminated == terminatedBeforeSkip + 1,
+              "onlyIfUnprotected still relaunches unprotected Claude")
+
+        // Pre-launch direct external socket seen only inside launch() is preserved on the success receipt
+        var socketProbeIndex = 0
+        var preLeakEnv = mockEnv
+        preLeakEnv.inspectSockets = { _, _ in
+            socketProbeIndex += 1
+            return RelayClaudeSocketAudit(
+                inspected: true, processCount: 2, proxiedCount: socketProbeIndex == 1 ? 0 : 2,
+                loopbackCount: 1,
+                directExternalTcp: socketProbeIndex == 1 ? 1 : 0,
+                directExternalUdp: 0, directExternalIpv6: 0
+            )
+        }
+        processes = [RelayClaudeProcess(pid: 505, executablePath: "/Applications/Claude.app/Contents/MacOS/Claude", arguments: ["/Applications/Claude.app/Contents/MacOS/Claude"])]
+        let preLeakReceipt = try await RelayClaudeLauncher.launch(
+            home: home, httpPort: 17891, socksPort: 17890,
+            replaceUnprotected: true, onlyIfUnprotected: true, environment: preLeakEnv
+        )
+        check(preLeakReceipt.status == "relaunched" && preLeakReceipt.preLaunchSocketAudit?.directExternalTcp == 1,
+              "preserves pre-launch direct socket audit counts on relaunch receipt")
+
+        // Closed launch carries no preLaunchSocketAudit
+        check(launched.preLaunchSocketAudit == nil, "closed launch omits preLaunchSocketAudit")
+
         // Refuses relaunch when Claude stays open after terminate (never force-kills)
         processes = [RelayClaudeProcess(pid: 502, executablePath: "/Applications/Claude.app/Contents/MacOS/Claude", arguments: ["/Applications/Claude.app/Contents/MacOS/Claude"])]
         var stubbornEnv = mockEnv

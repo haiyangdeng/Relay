@@ -863,6 +863,49 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.relay-workspace .relay-auto-recover-bar {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--relay-ui-border);
+  background: var(--relay-ui-soft);
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+}
+.relay-workspace .relay-auto-recover-bar.is-warn {
+  border-color: hsl(var(--heroui-warning) / 0.45);
+  background: hsl(var(--heroui-warning) / 0.1);
+}
+.relay-workspace .relay-auto-recover-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+.relay-workspace .relay-auto-recover-toggle input[type='checkbox'] {
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--relay-ui-primary);
+}
+.relay-workspace .relay-auto-recover-toggle > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.relay-workspace .relay-auto-recover-toggle strong {
+  color: var(--relay-ui-ink);
+  font-weight: 600;
+}
+.relay-workspace .relay-auto-recover-toggle span {
+  color: var(--relay-ui-muted);
+  line-height: 1.5;
+}
+.relay-workspace .relay-auto-recover-meta {
+  padding-inline-start: 24px;
+  color: var(--relay-ui-muted);
+  font-variant-numeric: tabular-nums;
+}
 .relay-workspace .relay-exit-ip-bar {
   margin-top: 12px;
   padding: 10px 14px;

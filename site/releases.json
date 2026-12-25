@@ -1,8 +1,33 @@
 {
   "schemaVersion": 1,
   "repositoryUrl": "https://github.com/haiyangdeng/Relay",
-  "currentVersion": "1.3.0",
+  "currentVersion": "1.3.0-build.50",
   "releases": [
+    {
+      "version": "1.3.0-build.50",
+      "status": "pending",
+      "minimumOS": "macOS 13 或更高版本",
+      "notes": [
+        "「桌面登录 → 应用启动」新增可选开关「未受保护启动时自动安全重启 Claude」（默认关闭，权限 0600 仅存本机）：针对 Claude 夜间静默自动更新自重启或裸启场景，后台 8 秒轮询连续 2 轮确认且专用监听在线时自动优雅重启重新锁定专用代理，绝不干扰已受保护进程触发的子进程直连告警。",
+        "引入共享启动协调器与 Swift 原生 onlyIfUnprotected 守卫，实现手动启动、手动/托盘安全重启、自动恢复与「开始专用登录…」全路径互斥（保留恢复通道）；只读状态查询与系统升级复检绝不触发自动重启，准备阶段退出、进入登录、恢复保护或关闭开关时自动中止。",
+        "原生回执新增重启前连接审计（preLaunchSocketAudit），完整保留重启前及启动阶段观察到的短暂外网直连记录，并精准区分「已确认外网直连」「连接审计未完成」与「普通启动失败」；应用状态与开关采用独立读取和单调序号防护，避免旧回包或单侧失败影响显示。",
+        "Apple Silicon 已在 macOS 27.3.1 原生真机完成覆盖升级与运行核验，双架构均通过 58/58 Claude 防直连启动自测（Intel 经 Rosetta）及 25 项独立离线复测；Intel 真机图形界面、真实夜间自动更新与本版真实 TUN 接管仍待实测。"
+      ],
+      "assets": [
+        {
+          "arch": "arm64",
+          "label": "Apple Silicon",
+          "filename": "Relay-1.3.0-macOS-arm64.pkg",
+          "buildVersion": "50"
+        },
+        {
+          "arch": "x64",
+          "label": "Intel",
+          "filename": "Relay-1.3.0-macOS-x64.pkg",
+          "buildVersion": "50"
+        }
+      ]
+    },
     {
       "version": "1.3.0",
       "status": "published",

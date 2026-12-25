@@ -259,13 +259,19 @@ export function claudeDesktopStatusNative(
 export function claudeDesktopLaunchNative(
   executable: string,
   context: RelayStateContext,
-  ports: { httpPort: number; socksPort?: number; replaceUnprotected?: boolean }
+  ports: {
+    httpPort: number
+    socksPort?: number
+    replaceUnprotected?: boolean
+    onlyIfUnprotected?: boolean
+  }
 ): Promise<ClaudeDesktopLaunchResult> {
   return invokeNative(executable, '--claude-desktop-launch', {
     context,
     httpPort: ports.httpPort,
     ...(ports.socksPort !== undefined ? { socksPort: ports.socksPort } : {}),
-    ...(ports.replaceUnprotected === true ? { replaceUnprotected: true } : {})
+    ...(ports.replaceUnprotected === true ? { replaceUnprotected: true } : {}),
+    ...(ports.onlyIfUnprotected === true ? { onlyIfUnprotected: true } : {})
   }).then(validateClaudeDesktopLaunchResult)
 }
 export function desktopAppsStatusNative(

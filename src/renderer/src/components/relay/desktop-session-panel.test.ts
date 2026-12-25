@@ -49,4 +49,21 @@ describe('Desktop session control presentation', () => {
     expect(markup).toContain('取消或关闭不能代替授权')
     expect(markup).toContain('未自动重试切换')
   })
+
+  it('disables starting a new desktop login session while Claude auto-recovery is running without blocking recovery actions', () => {
+    const markup = renderToStaticMarkup(
+      createElement(RelayDesktopSessionPanel, {
+        state: { host: 'absent', pending: false, uncertain: false },
+        notice: '',
+        busy: false,
+        ready: true,
+        claudeRecovering: true,
+        onAction: () => {}
+      })
+    )
+    const startBtn = markup.match(/<button[^>]*>开始专用登录…<\/button>/)?.[0] ?? ''
+    expect(startBtn).toContain('disabled=""')
+    expect(markup).toContain('<button>确认恢复记录…</button>')
+    expect(markup).toContain('正在自动安全重启 Claude')
+  })
 })

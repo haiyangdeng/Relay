@@ -71,6 +71,11 @@ import { RELAY_SIMPLE_CONFIGURATION_CHANNELS } from '../../shared/relay/simple-c
 import { RELAY_SIMPLE_PUBLICATION_CHANNELS } from '../../shared/relay/simple-publication'
 import { RELAY_HTTP_REDIRECT_CHANNELS } from '../../shared/relay/http-redirect-rewrite'
 import {
+  RELAY_CLAUDE_AUTO_RECOVER_CHANNELS,
+  RELAY_CLAUDE_AUTO_RECOVER_EVENT_CHANNEL,
+  validateClaudeAutoRecoverToggleInput
+} from '../../shared/relay/ai-clients'
+import {
   RELAY_OS_UPGRADE_CHANNELS,
   RELAY_OS_UPGRADE_EVENT_CHANNEL
 } from '../../shared/relay/os-upgrade-check'
@@ -192,8 +197,11 @@ import { appUpdateNetwork, appUpdateHandoff } from './updates/app/runtime'
 import { registerAppUpdateIPC } from './updates/app/handlers'
 import { createSubscriptionService } from './subscriptions/service'
 import {
+  createClaudeLaunchCoordinator,
   createClaudeProtectionMonitor,
-  hasCommittedClaudeCodeBackup
+  hasCommittedClaudeCodeBackup,
+  readClaudeAutoRecoverSetting,
+  writeClaudeAutoRecoverSetting
 } from './ai-clients/claude-monitor'
 import { createClaudeExitIpService } from './ai-clients/exit-ip'
 import {
@@ -5363,6 +5371,7 @@ app
       'relayClaudeDesktopLaunch',
       'relayClaudeDesktopRelaunch',
       'relayClaudeProtectionState',
+      ...RELAY_CLAUDE_AUTO_RECOVER_CHANNELS,
       'relayClaudeExitIpCheck',
       'relayDesktopAppsStatus',
       'relayAntigravityLaunch',
@@ -7182,6 +7191,25 @@ app
       stateRoot: stateContext().stateRoot,
       liveDedicated: liveDedicatedForClaude
     })
+    const claudeLaunchCoordinator = createClaudeLaunchCoordinator({
+      isQuitting: () => automaticUninstallRequested || quitAfterRestore || shellQuitting,
+      isLoginActive: () => {
+        const desktopSnapshot = desktop.state()
+        return desktopSnapshot.pending || desktopSnapshot.host === 'running'
+      },
+      isEnabled: () => claudeMonitor?.isAutoRecoverEnabled() ?? false,
+      liveDedicated: liveDedicatedForClaude,
+      inspectClaude: (live) => claudeDesktopStatusNative(nativePath(), stateContext(), live),
+      launchNative: (live) => claudeDesktopLaunchNative(nativePath(), stateContext(), live),
+      onManualComplete: () => {
+        claudeMonitor?.resetAutoRecoverFailures()
+        void claudeMonitor?.checkNow()
+      }
+    })
+    const performProtectedClaudeRelaunch = (): Promise<
+      Awaited<ReturnType<typeof claudeDesktopLaunchNative>>
+    > => claudeLaunchCoordinator.manualRelaunch()
+    relaunchClaudeDesktopProtected = performProtectedClaudeRelaunch
     claudeMonitor = createClaudeProtectionMonitor({
       isPaused: () => automaticUninstallRequested || quitAfterRestore || shellQuitting,
       liveDedicated: liveDedicatedForClaude,
@@ -7213,6 +7241,40 @@ app
         } catch {
           // Never interrupt background monitoring if OS notifications are unavailable.
         }
+      },
+      autoRecover: {
+        loadEnabled: () => readClaudeAutoRecoverSetting(stateContext().stateRoot),
+        saveEnabled: (enabled) => writeClaudeAutoRecoverSetting(stateContext().stateRoot, enabled),
+        isBlocked: () => claudeLaunchCoordinator.isAutoRecoverBlocked(),
+        relaunch: () => claudeLaunchCoordinator.autoRecoverRelaunch(),
+        publishState: (state) => {
+          if (window && !window.isDestroyed()) {
+            window.webContents.send(RELAY_CLAUDE_AUTO_RECOVER_EVENT_CHANNEL, state)
+          }
+        },
+        notifyRecovered: ({ proxyServer, priorDirectLeak }) => {
+          try {
+            if (typeof Notification === 'function' && Notification.isSupported()) {
+              const notice = new Notification(
+                priorDirectLeak
+                  ? {
+                      title: '已自动安全重启 Claude（恢复前曾发现外网直连）',
+                      body: `重启前曾发现外网直连（${priorDirectLeak}），现已自动重新锁定 ${proxyServer} 并确认 0 外网直连；建议核对近期 Claude 会话。`
+                    }
+                  : {
+                      title: '已自动安全重启 Claude 恢复防直连保护',
+                      body: `检测到 Claude 未经 Relay 保护启动（如自动更新自重启），已自动重新锁定 ${proxyServer}。`
+                    }
+              )
+              notice.on('click', () => {
+                shellHost.showWindow()
+              })
+              notice.show()
+            }
+          } catch {
+            // Never interrupt background monitoring if OS notifications are unavailable.
+          }
+        }
       }
     })
     ipcMain.handle('relayClaudeDesktopStatus', async (event, input: unknown) => {
@@ -7233,35 +7295,8 @@ app
     ipcMain.handle('relayClaudeDesktopLaunch', async (event, input: unknown) => {
       trusted(event)
       if (input !== undefined) throw new Error('Claude 安全启动不接受外部参数。')
-      if (automaticUninstallRequested || quitAfterRestore || shellQuitting)
-        throw new Error('Relay 正在退出，未启动 Claude。')
-      const live = await liveDedicatedForClaude()
-      if (!live)
-        throw new Error(
-          'Relay 固定节点专用监听未运行；请先在“本地代理”开启 AI 专用监听并启动核心（普通或 TUN 模式均可），再安全启动 Claude（断网不直连）。'
-        )
-      const result = await claudeDesktopLaunchNative(nativePath(), stateContext(), live)
-      void claudeMonitor?.checkNow()
-      return result
+      return claudeLaunchCoordinator.manualLaunch()
     })
-    const performProtectedClaudeRelaunch = async (): Promise<
-      Awaited<ReturnType<typeof claudeDesktopLaunchNative>>
-    > => {
-      if (automaticUninstallRequested || quitAfterRestore || shellQuitting)
-        throw new Error('Relay 正在退出，未重启 Claude。')
-      const live = await liveDedicatedForClaude()
-      if (!live)
-        throw new Error(
-          'Relay 固定节点专用监听未运行；请先在“本地代理”开启 AI 专用监听并启动核心，再安全重启 Claude。'
-        )
-      const result = await claudeDesktopLaunchNative(nativePath(), stateContext(), {
-        ...live,
-        replaceUnprotected: true
-      })
-      void claudeMonitor?.checkNow()
-      return result
-    }
-    relaunchClaudeDesktopProtected = performProtectedClaudeRelaunch
     ipcMain.handle('relayClaudeDesktopRelaunch', async (event, input: unknown) => {
       trusted(event)
       if (input !== undefined) throw new Error('Claude 安全重启不接受外部参数。')
@@ -7271,6 +7306,27 @@ app
       trusted(event)
       if (input !== undefined) throw new Error('Claude 保护监控状态不接受参数。')
       return (await claudeMonitor?.checkNow()) ?? claudeMonitor?.state() ?? null
+    })
+    ipcMain.handle('relayClaudeAutoRecoverRead', async (event, input: unknown) => {
+      trusted(event)
+      if (input !== undefined) throw new Error('读取 Claude 自动安全重启设置不接受参数。')
+      return (
+        (await claudeMonitor?.autoRecoverState()) ?? {
+          enabled: false,
+          inProgress: false,
+          pausedByFailures: false,
+          consecutiveFailures: 0,
+          attemptCount: 0
+        }
+      )
+    })
+    ipcMain.handle('relayClaudeAutoRecoverSet', async (event, input: unknown) => {
+      trusted(event)
+      if (automaticUninstallRequested || quitAfterRestore || shellQuitting)
+        throw new Error('Relay 正在退出，未修改自动安全重启设置。')
+      const { enabled } = validateClaudeAutoRecoverToggleInput(input)
+      if (!claudeMonitor) throw new Error('Claude 保护监控未初始化。')
+      return claudeMonitor.setAutoRecoverEnabled(enabled)
     })
     osUpgradeCheck = createOsUpgradeCheckService({
       stateRoot: stateContext().stateRoot,
@@ -7898,6 +7954,15 @@ app
       requireSubscriptionFinished()
       if (edge.isBusy()) throw new Error('Edge 操作尚未结束。')
       if (code.isApplying() || recovery.isRestoring()) throw new Error('配置或恢复事务尚未结束。')
+      if (
+        input &&
+        typeof input === 'object' &&
+        !Array.isArray(input) &&
+        (input as { action?: unknown }).action === 'start' &&
+        (claudeLaunchCoordinator.isBusy() || claudeMonitor?.isAutoRecoverInProgress())
+      ) {
+        throw new Error('Claude 正在启动或自动安全重启中，请稍候再开始专用登录。')
+      }
       return desktop.action(input).then((result) => {
         if (result.status !== 'cancelled') {
           code.clear()

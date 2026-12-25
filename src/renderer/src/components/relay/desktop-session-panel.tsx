@@ -13,12 +13,14 @@ export function RelayDesktopSessionPanel({
   notice,
   busy,
   ready,
+  claudeRecovering = false,
   onAction
 }: {
   state?: RelayDesktopState
   notice: string
   busy: boolean
   ready: boolean
+  claudeRecovering?: boolean
   onAction(action: RelayDesktopAction): void
 }): React.JSX.Element {
   const pending = state?.pending === true,
@@ -41,7 +43,12 @@ export function RelayDesktopSessionPanel({
       </p>
       <div className="relay-action">
         <button
-          disabled={!ready || busy || pending || running || state?.uncertain}
+          disabled={!ready || busy || claudeRecovering || pending || running || state?.uncertain}
+          title={
+            claudeRecovering
+              ? 'Relay 正在自动安全重启 Claude，请稍候完成后再开始专用登录'
+              : undefined
+          }
           onClick={() => onAction('start')}
         >
           开始专用登录…
@@ -70,6 +77,9 @@ export function RelayDesktopSessionPanel({
           确认恢复记录…
         </button>
       </div>
+      {claudeRecovering && (
+        <p role="status">Relay 正在自动安全重启 Claude，完成后即可开始专用登录。</p>
+      )}
       {notice && <p role="status">{notice}</p>}
       {pending && (
         <p role="status">

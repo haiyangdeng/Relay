@@ -90,12 +90,46 @@ export interface ClaudeDesktopProtectionStatus {
 }
 
 export interface ClaudeDesktopLaunchResult {
-  status: 'launched' | 'activated' | 'relaunched'
+  status: 'launched' | 'activated' | 'relaunched' | 'skipped'
   proxyServer: string
   httpPort: number
   socksPort?: number
   arguments: string[]
   warnings: string[]
+  preLaunchSocketAudit?: ClaudeSocketAudit
+}
+
+export const RELAY_CLAUDE_AUTO_RECOVER_CHANNELS = [
+  'relayClaudeAutoRecoverRead',
+  'relayClaudeAutoRecoverSet'
+] as const
+
+export const RELAY_CLAUDE_AUTO_RECOVER_EVENT_CHANNEL = 'relayClaudeAutoRecoverUpdated' as const
+
+export interface ClaudeAutoRecoverState {
+  enabled: boolean
+  inProgress: boolean
+  pausedByFailures: boolean
+  consecutiveFailures: number
+  attemptCount: number
+  lastRecoveredAt?: string
+  lastRecoveredProxy?: string
+  lastRecoveredLeakSummary?: string
+  lastFailureAt?: string
+  lastFailureReason?: string
+}
+
+export function validateClaudeAutoRecoverToggleInput(raw: unknown): { enabled: boolean } {
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    Array.isArray(raw) ||
+    Object.keys(raw).some((key) => key !== 'enabled') ||
+    typeof (raw as { enabled?: unknown }).enabled !== 'boolean'
+  ) {
+    throw new Error('Claude 自动安全重启开关参数无效。')
+  }
+  return { enabled: (raw as { enabled: boolean }).enabled }
 }
 
 export type ClaudeProtectionAlertStatus =
@@ -241,7 +275,10 @@ export function validateClaudeDesktopStatus(raw: unknown): ClaudeDesktopProtecti
 export function validateClaudeDesktopLaunchResult(raw: unknown): ClaudeDesktopLaunchResult {
   if (!isRecord(raw)) throw new Error('Claude 安全启动回执无效。')
   if (
-    (raw.status !== 'launched' && raw.status !== 'activated' && raw.status !== 'relaunched') ||
+    (raw.status !== 'launched' &&
+      raw.status !== 'activated' &&
+      raw.status !== 'relaunched' &&
+      raw.status !== 'skipped') ||
     typeof raw.proxyServer !== 'string' ||
     typeof raw.httpPort !== 'number' ||
     !Number.isInteger(raw.httpPort) ||
@@ -255,12 +292,17 @@ export function validateClaudeDesktopLaunchResult(raw: unknown): ClaudeDesktopLa
         raw.socksPort > 65535))
   )
     throw new Error('Claude 安全启动回执字段无效。')
+  const preLaunchSocketAudit =
+    raw.preLaunchSocketAudit === undefined || raw.preLaunchSocketAudit === null
+      ? undefined
+      : validateClaudeSocketAudit(raw.preLaunchSocketAudit)
   return {
     status: raw.status,
     proxyServer: raw.proxyServer,
     httpPort: raw.httpPort,
     ...(typeof raw.socksPort === 'number' ? { socksPort: raw.socksPort } : {}),
     arguments: stringList(raw.arguments),
-    warnings: stringList(raw.warnings)
+    warnings: stringList(raw.warnings),
+    ...(preLaunchSocketAudit ? { preLaunchSocketAudit } : {})
   }
 }

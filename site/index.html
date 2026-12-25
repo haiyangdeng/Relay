@@ -139,7 +139,7 @@
           <span class="release-pill">V1.3.0</span>
           <p>
             适配 macOS 27 与托盘常驻保护告警<span id="release-strip-note"
-              >Apple Silicon 与 Intel · 构建 46</span
+              >Apple Silicon 与 Intel · 构建 50</span
             >
           </p>
         </div>
@@ -429,7 +429,7 @@
           <div class="version-picker">
             <label for="release-version">版本</label
             ><select id="release-version">
-              <option value="1.3.0">V1.3.0 · 构建 46</option>
+              <option value="1.3.0-build.50">V1.3.0 · 构建 50</option>
             </select>
           </div>
         </div>
@@ -481,7 +481,9 @@
             <strong>升级前</strong> · 请先备份配置，从菜单退出
             Relay，再打开安装包。只关闭主窗口时，Relay 仍会在后台运行。
           </p>
-          <a id="release-notes-link" href="https://github.com/haiyangdeng/Relay/releases/tag/v1.3.0"
+          <a
+            id="release-notes-link"
+            href="https://github.com/haiyangdeng/Relay/releases/tag/v1.3.0-build.50"
             >查看发行说明、源码与验证范围 ↗</a
           >
         </div>
@@ -489,37 +491,38 @@
           <summary><span>V1.3.0 版本内容</span><span aria-hidden="true">＋</span></summary>
           <ul id="release-notes-list">
             <li>
-              适配 macOS 27（Darwin 27）内核 TCP 监听归属校验（allowlist 扩展至 Darwin
-              22–27），并重建双架构通用 TUN 与原生组件。
+              「桌面登录 → 应用启动」新增可选开关「未受保护启动时自动安全重启
+              Claude」（默认关闭，0600 本机持久化）：检测到 Claude
+              夜间静默自动更新自重启或裸启且专用监听在线时，连续两轮确认后优雅重启重新锁定专用代理。
             </li>
             <li>
-              桌面登录期间不再暂停 8 秒 Claude 后台审计；菜单栏托盘常驻显示异常状态（红色警示图标、
-              ⚠️ 标记、摘要与一键「安全重启 Claude」）。
+              新增共享启动协调器与 Swift 原生 onlyIfUnprotected
+              守卫，统一互斥手动启动、安全重启、自动恢复与桌面专用登录开始操作，只读复检不触发重启；仅发送正常退出指令，支持
+              60 秒冷却与连续失败自动暂停。
             </li>
             <li>
-              新增系统升级后自动本地只读环境复检（零外网请求）：过滤 Edge 固定 4
-              条通用说明避免误报，Claude 复检严格 fail-closed 并复用进行中的实时检查。
+              原生回执补充重启前连接审计（preLaunchSocketAudit），保留短暂外网直连提示并精准区分「已确认外网直连」「连接审计未完成」与「普通启动失败」。
             </li>
             <li>
-              「桌面登录」新增通用「内网 HTTP 登录 302
-              跳转改写」白名单桥接（默认关闭，仅存本机私有配置，HTTPS 全透明透传），并补充 Edge
-              描述文件手动「+」号导入提示。
+              应用状态与自动恢复开关采用独立读取与单调刷新序号防护，避免单侧失败或旧 IPC
+              回包误改开关和恢复中状态，并按时间优先展示更新的失败记录。
             </li>
           </ul>
         </details>
         <noscript
           ><p class="scope-note">
             <a
-              href="https://github.com/haiyangdeng/Relay/releases/download/v1.3.0/Relay-1.3.0-macOS-arm64.pkg"
-              >下载 Apple Silicon 构建 46</a
+              href="https://github.com/haiyangdeng/Relay/releases/download/v1.3.0-build.50/Relay-1.3.0-macOS-arm64.pkg"
+              >下载 Apple Silicon 构建 50</a
             >
             ·
             <a
-              href="https://github.com/haiyangdeng/Relay/releases/download/v1.3.0/Relay-1.3.0-macOS-x64.pkg"
-              >下载 Intel 构建 46</a
+              href="https://github.com/haiyangdeng/Relay/releases/download/v1.3.0-build.50/Relay-1.3.0-macOS-x64.pkg"
+              >下载 Intel 构建 50</a
             >
             ·
-            <a href="https://github.com/haiyangdeng/Relay/releases/download/v1.3.0/SHA256SUMS"
+            <a
+              href="https://github.com/haiyangdeng/Relay/releases/download/v1.3.0-build.50/SHA256SUMS"
               >SHA256SUMS</a
             >
           </p></noscript
